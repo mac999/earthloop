@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ project.name }}</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' fill='%230d1117'/><path d='M2 11h12M4 11V7l3-3 3 2v5' stroke='%234da3c7' fill='none' stroke-width='1.3'/></svg>">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+<script type="importmap">
+{"imports":{
+  "three":"{{ url_for('static', filename='vendor/three.module.min.js') }}",
+  "three/addons/controls/OrbitControls.js":"{{ url_for('static', filename='vendor/addons/OrbitControls.js') }}"
+}}
+</script>
+<script>window.__BOOTSTRAP__ = {{ bootstrap|safe }};</script>
+</head>
+<body>
+<div id="app">
+
+  <!-- ─────────────────────────── top bar ─────────────────────────── -->
+  <header id="topbar">
+    <div class="brand">
+      <span class="mark"></span>
+      <div class="brand-text">
+        <strong data-i18n="app.title">EarthLoop Earthwork Closed-Loop Simulator</strong>
+        <small data-i18n="app.subtitle">Earthwork closed-loop learning — acquire · train · field autonomy</small>
+      </div>
+    </div>
+
+    <nav id="modes" class="modes" role="tablist"></nav>
+
+    <div class="topright">
+      <div class="transport">
+        <button id="btn-play" class="btn primary" title="Space">
+          <span class="ico-play"></span><span data-i18n="common.start">Start</span>
+        </button>
+        <button id="btn-reset" class="btn" data-i18n="common.reset">Reset</button>
+        <label class="speed">
+          <span data-i18n="sim.speed">Speed</span>
+          <select id="speed">
+            <option value="0.5">0.5×</option>
+            <option value="1" selected>1×</option>
+            <option value="2">2×</option>
+            <option value="4">4×</option>
+          </select>
+        </label>
+      </div>
+      <div class="indicators">
+        <span class="chip" id="chip-link" title="Wi-Fi"></span>
+        <span class="chip" id="chip-ctrl"></span>
+        <span class="chip mono" id="chip-time">t 0.0 s</span>
+      </div>
+      <button id="btn-lang" class="btn ghost" title="Language">KO / EN</button>
+    </div>
+  </header>
+
+  <!-- ─────────────────────────── three-column body ────────────────────────── -->
+  <div id="body">
+
+    <!-- left: telemetry channels + trained models -->
+    <aside id="left" class="panel">
+      <div class="panel-head">
+        <span data-i18n="panel.channels">Telemetry Channels</span>
+        <input id="ch-filter" class="mini-input" placeholder="filter…" spellcheck="false">
+      </div>
+      <div class="panel-body" id="channel-tree"></div>
+
+      <div class="panel-head sub">
+        <span data-i18n="panel.models">Models</span>
+        <button id="btn-refresh-assets" class="btn tiny ghost">↻</button>
+      </div>
+      <div class="panel-body shrink" id="model-pane"></div>
+    </aside>
+
+    <div class="vsplit" data-split="left"></div>
+
+    <!-- center: 3D control view -->
+    <main id="center" class="panel">
+      <div class="panel-head">
+        <span data-i18n="panel.viewport">3D Control View</span>
+        <div class="view-tools">
+          <label class="tgl"><input type="checkbox" id="tgl-points" checked><span>point cloud</span></label>
+          <label class="tgl"><input type="checkbox" id="tgl-plan" checked><span>plan</span></label>
+          <label class="tgl"><input type="checkbox" id="tgl-residual" checked><span>residual</span></label>
+          <label class="tgl"><input type="checkbox" id="tgl-slam"><span>slam map</span></label>
+          <label class="tgl"><input type="checkbox" id="tgl-machine" checked><span>machine</span></label>
+          <label class="tgl"><input type="checkbox" id="tgl-truck" checked><span data-i18n="view.truck">truck</span></label>
+          <label class="tgl"><input type="checkbox" id="tgl-grid" checked><span>grid</span></label>
+          <button id="btn-camera" class="btn tiny ghost">reset view</button>
+        </div>
+      </div>
+      <div class="viewport-wrap">
+        <canvas id="viewport"></canvas>
+        <div id="hud" class="hud"></div>
+        <div id="mode-overlay" class="mode-overlay"></div>
+      </div>
+    </main>
+
+    <div class="vsplit" data-split="right"></div>
+
+    <!-- right: property inspector -->
+    <aside id="right" class="panel">
+      <div class="panel-head"><span data-i18n="panel.inspector">Inspector</span></div>
+      <div class="panel-body" id="inspector"></div>
+    </aside>
+  </div>
+
+  <div class="hsplit" data-split="bottom"></div>
+
+  <!-- ─────────────────────────── bottom: status log ───────────────────────── -->
+  <footer id="bottom" class="panel">
+    <div class="panel-head">
+      <span data-i18n="panel.status">Status</span>
+      <div class="log-tools">
+        <span id="job-chip" class="chip hidden"></span>
+        <label class="tgl"><input type="checkbox" id="flt-info" checked><span>INFO</span></label>
+        <label class="tgl"><input type="checkbox" id="flt-warn" checked><span>WARN</span></label>
+        <label class="tgl"><input type="checkbox" id="flt-error" checked><span>ERROR</span></label>
+        <button id="btn-clear-log" class="btn tiny ghost" data-i18n="log.clear">Clear</button>
+      </div>
+    </div>
+    <div class="panel-body log" id="log"></div>
+  </footer>
+
+</div>
+<script type="module" src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>

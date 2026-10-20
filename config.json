@@ -1,0 +1,809 @@
+{
+  "_comment": "EarthLoop earthwork closed-loop learning and validation simulator settings. Every tunable value lives in this file.",
+  "project": {
+    "name": "EarthLoop Earthwork Closed-Loop Simulator",
+    "name_ko": "EarthLoop 토공 장비 폐루프 학습·검증 시뮬레이터",
+    "version": "0.1.0",
+    "workspace": "./runs"
+  },
+  "site": {
+    "id": "SITE-A",
+    "name_ko": "시험 토공 현장",
+    "name_en": "Earthwork Test Site",
+    "crs": "EPSG:5186",
+    "origin_enu": {
+      "easting": 198450.0,
+      "northing": 551230.0,
+      "height": 42.5
+    },
+    "extent_m": {
+      "x": 60.0,
+      "y": 60.0
+    },
+    "network": {
+      "type": "wifi",
+      "ssid": "SITE-A-MESH",
+      "band_ghz": 5.0,
+      "nominal_mbps": 180.0,
+      "packet_loss_pct": 0.4,
+      "outage_probability": 0.03,
+      "outage_duration_s": [
+        20,
+        180
+      ],
+      "store_and_forward": true,
+      "edge_buffer_gb": 512
+    }
+  },
+  "machine": {
+    "id": "EXC-21T-001",
+    "model": "generic 21t crawler excavator",
+    "mass_t": 21.0,
+    "links_m": {
+      "swing_to_boom_x": 0.55,
+      "swing_to_boom_z": 1.72,
+      "boom": 5.7,
+      "arm": 2.9,
+      "bucket": 1.55
+    },
+    "joint_limits_deg": {
+      "swing": [
+        -180.0,
+        180.0
+      ],
+      "boom": [
+        -32.0,
+        58.0
+      ],
+      "arm": [
+        -150.0,
+        -22.0
+      ],
+      "bucket": [
+        -160.0,
+        -10.0
+      ]
+    },
+    "joint_rate_limits_deg_s": {
+      "swing": 32.0,
+      "boom": 22.0,
+      "arm": 28.0,
+      "bucket": 36.0
+    },
+    "bucket_capacity_m3": 1.0,
+    "track_width_m": 3.0
+  },
+  "truck": {
+    "_comment": "Dump truck. Placed automatically within the excavator's reach, at a bearing that does not overlap the plan sector.",
+    "bearing_deg": 55.0,
+    "radius_m": 7.2,
+    "heading_offset_deg": 90.0,
+    "clear_from_plan_deg": 18.0,
+    "bed_len_m": 5.2,
+    "bed_wid_m": 2.4,
+    "bed_floor_m": 1.35,
+    "rim_height_m": 0.75,
+    "capacity_m3": 10.0,
+    "pose_sigma_m": 0.08
+  },
+  "sensors": {
+    "imu": [
+      {
+        "id": "imu_boom",
+        "link": "boom",
+        "rate_hz": 200,
+        "noise_deg": 0.06,
+        "bias_drift_deg_min": 0.25,
+        "mount_offset_deg": 0.0
+      },
+      {
+        "id": "imu_arm",
+        "link": "arm",
+        "rate_hz": 200,
+        "noise_deg": 0.06,
+        "bias_drift_deg_min": 0.25,
+        "mount_offset_deg": 0.0
+      },
+      {
+        "id": "imu_bucket",
+        "link": "bucket",
+        "rate_hz": 200,
+        "noise_deg": 0.08,
+        "bias_drift_deg_min": 0.35,
+        "mount_offset_deg": 0.0
+      }
+    ],
+    "rotary": {
+      "id": "rot_swing",
+      "link": "swing",
+      "rate_hz": 100,
+      "resolution_deg": 0.02,
+      "noise_deg": 0.03
+    },
+    "lidar": [
+      {
+        "id": "lidar_left",
+        "mount": "cab_roof_left",
+        "rate_hz": 10,
+        "channels": 32,
+        "points_per_frame": 39700,
+        "range_m": 60.0,
+        "range_noise_m": 0.02
+      },
+      {
+        "id": "lidar_right",
+        "mount": "cab_roof_right",
+        "rate_hz": 10,
+        "channels": 32,
+        "points_per_frame": 39700,
+        "range_m": 60.0,
+        "range_noise_m": 0.02
+      }
+    ],
+    "gnss": [
+      {
+        "id": "gnss_front",
+        "mount": "cab_roof_front",
+        "rate_hz": 10,
+        "mode": "RTK_FIX",
+        "sigma_h_m": 0.012,
+        "sigma_v_m": 0.02
+      },
+      {
+        "id": "gnss_rear",
+        "mount": "cab_roof_rear",
+        "rate_hz": 10,
+        "mode": "RTK_FIX",
+        "sigma_h_m": 0.012,
+        "sigma_v_m": 0.02
+      }
+    ],
+    "hydraulic": [
+      {
+        "id": "p_boom_head",
+        "rate_hz": 100,
+        "range_bar": 350,
+        "noise_bar": 1.2
+      },
+      {
+        "id": "p_boom_rod",
+        "rate_hz": 100,
+        "range_bar": 350,
+        "noise_bar": 1.2
+      },
+      {
+        "id": "p_arm_head",
+        "rate_hz": 100,
+        "range_bar": 350,
+        "noise_bar": 1.2
+      },
+      {
+        "id": "p_arm_rod",
+        "rate_hz": 100,
+        "range_bar": 350,
+        "noise_bar": 1.2
+      },
+      {
+        "id": "p_bkt_head",
+        "rate_hz": 100,
+        "range_bar": 350,
+        "noise_bar": 1.5
+      },
+      {
+        "id": "p_pump",
+        "rate_hz": 100,
+        "range_bar": 380,
+        "noise_bar": 2.0
+      }
+    ],
+    "can": {
+      "id": "can_j1939",
+      "bitrate_kbps": 500,
+      "rate_hz": 100,
+      "channels": [
+        "joy_left_x",
+        "joy_left_y",
+        "joy_right_x",
+        "joy_right_y",
+        "engine_rpm",
+        "pilot_pressure"
+      ],
+      "note": "Path by which joystick commands become label (action) data"
+    }
+  },
+  "sync": {
+    "_comment": "Added item: sensor time synchronization",
+    "timebase": "PTP_IEEE1588",
+    "ptp_master": "orin_edge",
+    "gnss_pps_discipline": true,
+    "max_skew_ms": 2.0,
+    "resample_hz": 50,
+    "resample_method": "zoh_then_linear"
+  },
+  "calibration": {
+    "_comment": "Added item: extrinsic calibration and coordinate frames",
+    "frames": [
+      "map",
+      "base_link",
+      "swing",
+      "boom",
+      "arm",
+      "bucket",
+      "lidar_left",
+      "lidar_right",
+      "gnss_front",
+      "gnss_rear"
+    ],
+    "gnss_baseline_m": 2.4,
+    "gnss_lever_arm_m": {
+      "x": 0.95,
+      "y": 0.0,
+      "z": 3.12
+    },
+    "heading_from_dual_antenna": true,
+    "heading_sigma_deg": 0.18,
+    "lidar_extrinsic_rpy_deg": {
+      "lidar_left": [
+        0.0,
+        18.0,
+        35.0
+      ],
+      "lidar_right": [
+        0.0,
+        18.0,
+        -35.0
+      ]
+    },
+    "imu_to_link_offset_deg": {
+      "imu_boom": 1.4,
+      "imu_arm": -0.8,
+      "imu_bucket": 2.1
+    },
+    "bucket_tip_offset_m": {
+      "x": 0.18,
+      "z": -0.06
+    },
+    "procedure": "Least-squares link offset estimate from 3 static poses plus 5 touches on known reference points"
+  },
+  "edge": {
+    "_comment": "Jetson Orin board behind the cab",
+    "device": "NVIDIA Jetson AGX Orin 64GB",
+    "ros_distro": "humble",
+    "nodes": [
+      "imu_driver",
+      "rotary_driver",
+      "lidar_driver",
+      "gnss_driver",
+      "hydraulic_driver",
+      "can_bridge",
+      "tf_publisher",
+      "state_estimator",
+      "compressor",
+      "bundler",
+      "uplink",
+      "mode_switch",
+      "policy_runner",
+      "safety_monitor"
+    ],
+    "qos": {
+      "sensor": "best_effort/depth=5",
+      "command": "reliable/depth=1"
+    },
+    "inference_budget_ms": 10.0,
+    "watchdog_timeout_ms": 120.0
+  },
+  "slam": {
+    "_comment": "Two LiDARs -> point cloud -> live ground surface map. The residual against the plan surface is the model's objective.",
+    "lidar_geometry": {
+      "left": {
+        "mount_xyz": [
+          0.55,
+          1.34,
+          3.95
+        ],
+        "yaw_deg": 34.0,
+        "pitch_deg": -24.0,
+        "fov_h_deg": 112.0,
+        "fov_v_deg": 42.0
+      },
+      "right": {
+        "mount_xyz": [
+          0.55,
+          0.22,
+          3.95
+        ],
+        "yaw_deg": -34.0,
+        "pitch_deg": -24.0,
+        "fov_h_deg": 112.0,
+        "fov_v_deg": 42.0
+      }
+    },
+    "occlusion_steps": 8,
+    "scan_sample_cap": 1400,
+    "pose": {
+      "_comment": "RTK FIX gives 1-2 cm; dropping to FLOAT gives tens of cm. Scan matching pulls the drift back down.",
+      "rtk_sigma_m": 0.015,
+      "rtk_float_probability": 0.015,
+      "rtk_float_sigma_m": 0.25,
+      "drift_rate_m_per_min": 0.06,
+      "scan_match_gain": 0.55,
+      "scan_match_min_points": 250
+    },
+    "map": {
+      "grid_m": 0.25,
+      "change_threshold_m": 0.12,
+      "change_alpha": 0.6,
+      "min_alpha": 0.08,
+      "confidence_decay_per_s": 0.004
+    },
+    "residual": {
+      "_comment": "Polar residual patches around the swing axis. One token = the cut cross-section profile along one bearing.",
+      "n_radial": 10,
+      "n_angular": 9,
+      "clip_m": 1.5,
+      "tolerance_m": 0.05,
+      "margin_r_m": 0.8,
+      "margin_a_deg": 8.0
+    },
+    "scan_radius_m": 12.0,
+    "scan_cell_step_m": 0.5,
+    "warmup_scans": 12
+  },
+  "compression": {
+    "pcd": {
+      "method": "voxel_grid_lod",
+      "lod_levels": [
+        0.05,
+        0.1,
+        0.25,
+        0.5
+      ],
+      "default_lod_m": 0.25,
+      "keep_intensity": true,
+      "ground_removal": false
+    },
+    "telemetry": {
+      "method": "delta_then_zstd",
+      "zstd_level": 7,
+      "float_quantize_bits": 16
+    },
+    "expected_ratio": 3.4
+  },
+  "transfer": {
+    "bundle_period_s": 60,
+    "format": "mcap_like",
+    "checksum": "sha256",
+    "retry": {
+      "max_attempts": 5,
+      "backoff_s": [
+        2,
+        5,
+        15,
+        45,
+        120
+      ]
+    },
+    "control_center_endpoint": "http://control-center.local:8800/ingest"
+  },
+  "storage": {
+    "_comment": "Added item: storage budget. Based on 1 TB/day uncompressed, 300 GB/day compressed.",
+    "raw_gb_per_day": 1024,
+    "compressed_gb_per_day": 300,
+    "edge_retention_days": 2,
+    "center_hot_retention_days": 30,
+    "center_cold_retention_days": 365,
+    "center_capacity_tb": 24
+  },
+  "dataset": {
+    "window_s": 8.0,
+    "stride_s": 0.4,
+    "rate_hz": 50,
+    "obs_channels": [
+      "boom_deg",
+      "arm_deg",
+      "bucket_deg",
+      "swing_rel_deg",
+      "swing_rate",
+      "boom_rate",
+      "arm_rate",
+      "bucket_rate",
+      "tip_r",
+      "reach_ratio",
+      "tip_z_rel_ground",
+      "tip_z_rel_plan",
+      "p_boom_head",
+      "p_arm_head",
+      "p_bkt_head",
+      "p_pump",
+      "dig_resistance_kn",
+      "payload_m3",
+      "truck.bearing_rel_deg",
+      "truck.tip_to_bed_m",
+      "truck.tip_above_rim_m",
+      "truck.over_bed",
+      "truck.fill_ratio",
+      "slam.residual_rmse_m"
+    ],
+    "act_channels": [
+      "joy_left_x",
+      "joy_left_y",
+      "joy_right_x",
+      "joy_right_y"
+    ],
+    "normalization": "zscore",
+    "curation": {
+      "drop_idle": true,
+      "idle_action_eps": 0.03,
+      "idle_min_s": 1.0,
+      "balance_by_phase": false,
+      "phase_min_share": 0.35,
+      "_comment_balance": "Oversampling the loading phase from 24% to 35% made things worse (residual reduction 33.6% -> 1.5%): the model over-predicted the duplicated commands and stopped digging. The code stays, but it is off by default."
+    },
+    "split": {
+      "train": 0.8,
+      "val": 0.2,
+      "by": "episode"
+    },
+    "proprio_token_stride": 16,
+    "objective": {
+      "_comment": "Residual-reduction horizon and weight. Actions taken at moments that cut the plan residual the most get more weight.",
+      "horizon_s": 2.0,
+      "advantage_beta": 1.0,
+      "weight_min": 0.25,
+      "weight_max": 3.0,
+      "aux_loss_weight": 0.4,
+      "use_slam_residual": true
+    },
+    "_comment_obs": "Only values the machine can actually know: geometry relative to the plan, states estimated from hydraulics, and geometry relative to the truck. The previous command is not included (copycat problem).",
+    "_comment_window": "The window must cover one dig cycle (about 9 s). With a 2 s window the approach and return phases look identical, so the model cannot tell which phase it is in and either averages or saturates to one side.",
+    "surface_std_floor": 0.05
+  },
+  "model": {
+    "arch": "transformer_encoder_bc",
+    "d_model": 64,
+    "n_heads": 4,
+    "n_layers": 2,
+    "d_ff": 128,
+    "dropout": 0.0,
+    "pos_encoding": "sinusoidal",
+    "head": "mean_pool_linear",
+    "note": "Behavior cloning. CAN joystick commands are the labels, so a BERT-style encoder applies directly.",
+    "action_chunk": 1,
+    "ensemble_decay": 0.25,
+    "_comment_chunk": "Action chunking: predict K steps at once and average with a temporal ensemble. Emitting one step at a time feeds the model's own errors back as input (compounding error); chunked prediction plus ensembling greatly reduces that.",
+    "action_head": "discrete",
+    "n_bins": 11,
+    "_comment_head": "Discrete classification head. The teacher's command distribution is multimodal, so regression learns the mean and gets stuck in closed loop. Splitting -1..1 into 11 bins and classifying keeps each mode alive (RT-1 / Behavior Transformer style).",
+    "surf_feat": 8,
+    "input_clip_sigma": 5.0,
+    "_comment_clip": "Clip normalized inputs to ±5σ at inference. This stops channels that were nearly constant in training from spiking to hundreds of σ and saturating the actions."
+  },
+  "train": {
+    "epochs": 60,
+    "batch_size": 32,
+    "lr": 0.003,
+    "weight_decay": 0.0001,
+    "grad_clip": 1.0,
+    "seed": 20261019,
+    "early_stop_patience": 18,
+    "_comment_patience": "Data collected on perturbed terrain gives a bumpier validation curve. With low patience, training stops while the loss is still falling (it once stopped at epoch 31 with MAE stuck at 0.20).",
+    "surface_mask_p": 0.0,
+    "_comment_mask": "Surface token masking probability (per bearing). Tried at 0.15 with unclear benefit, so it is off by default. See 'Related work and improvement experiments' in the README."
+,
+    "strategy": "div_finetune",
+    "_strategy": "Learning strategy presets. div_finetune, the best in the teacher comparison (runs/models/strategies.md), is the default.",
+    "strategies": {
+      "bc_terr": {
+        "label": "행동복제만",
+        "label_en": "BC only",
+        "dataset": "ds_terr",
+        "desc": "교사 시연만 따라 하기 (DAgger 없음)",
+        "desc_en": "Imitate teacher demos only (no DAgger)",
+        "ref_model": "sp_v2",
+        "set": {}
+      },
+      "dagger_terr": {
+        "label": "지형다양화 + DAgger",
+        "label_en": "Terrain-varied + DAgger",
+        "dataset": "ds_terr_dag",
+        "desc": "지형 변형 데이터에 학생 주행 상태를 교사가 재라벨",
+        "desc_en": "Terrain-varied data; teacher relabels states the student visits",
+        "ref_model": "sp_t2",
+        "set": {}
+      },
+      "std_floor": {
+        "label": "표면 std 하한 + 절단",
+        "label_en": "Std floor + clip",
+        "dataset": "ds_k1",
+        "desc": "희소 표면 특징 정규화 하한 0.05, 입력 ±5σ 절단",
+        "desc_en": "Std floor 0.05 for sparse surface features, input clip ±5σ",
+        "ref_model": "exp_b0",
+        "set": {
+          "dataset.surface_std_floor": 0.05,
+          "model.input_clip_sigma": 5.0
+        }
+      },
+      "surf_mask": {
+        "label": "표면 토큰 마스킹",
+        "label_en": "Surface token masking",
+        "dataset": "ds_k1",
+        "desc": "방위별 표면 토큰을 15% 확률로 가려 가림에 강하게",
+        "desc_en": "Mask surface tokens per bearing (p=0.15) for occlusion robustness",
+        "ref_model": "exp_b2",
+        "set": {
+          "train.surface_mask_p": 0.15
+        }
+      },
+      "chunk25": {
+        "label": "행동 청킹 25",
+        "label_en": "Action chunking 25",
+        "dataset": "ds_k25",
+        "desc": "25스텝 묶음 예측 (이산 헤드와 맞지 않아 비추천)",
+        "desc_en": "Predict 25-step action chunks (does not suit the discrete head)",
+        "ref_model": "exp_b1",
+        "set": {}
+      },
+      "div_scratch": {
+        "label": "시나리오 다양화 (처음부터)",
+        "label_en": "Scenario diversity (scratch)",
+        "dataset": "ds_div",
+        "desc": "리프트·깊이·토질·중간착수 무작위 + DART 잡음 데이터로 새로 학습",
+        "desc_en": "Random lifts, depth, soil, mid-job starts + DART noise; trained from scratch",
+        "ref_model": "sp_div",
+        "set": {}
+      },
+      "div_aug": {
+        "label": "시나리오 다양화 + 증강",
+        "label_en": "Scenario diversity + aug",
+        "dataset": "ds_div",
+        "desc": "위 + 좌우 대칭·입력 잡음 증강, 새로 학습",
+        "desc_en": "As above + mirror and input-noise augmentation, from scratch",
+        "ref_model": "sp_div_aug",
+        "set": {
+          "train.mirror_aug": true,
+          "train.input_noise_sigma": 0.05
+        }
+      },
+      "div_finetune": {
+        "label": "시나리오 다양화 미세조정",
+        "label_en": "Scenario-diverse fine-tune",
+        "dataset": "ds_div",
+        "desc": "DAgger 모델(sp_dag1)에서 출발해 다양화 데이터로 미세조정 — 비교 1위",
+        "desc_en": "Start from the DAgger model (sp_dag1), fine-tune on diversified data — rank 1",
+        "ref_model": "sp_ft",
+        "set": {
+          "train.init_from": "sp_dag1",
+          "train.lr": 0.0005
+        }
+      },
+      "div_finetune_aug": {
+        "label": "미세조정 + 증강",
+        "label_en": "Fine-tune + aug",
+        "dataset": "ds_div",
+        "desc": "위 + 좌우 대칭·입력 잡음 증강",
+        "desc_en": "As above + mirror and input-noise augmentation",
+        "ref_model": "sp_ft_aug",
+        "set": {
+          "train.init_from": "sp_dag1",
+          "train.lr": 0.0005,
+          "train.mirror_aug": true,
+          "train.input_noise_sigma": 0.05
+        }
+      }
+    }
+  },
+  "validate": {
+    "_comment": "Added item: pre-deployment validation gate. Since surface matching is the goal, it checks plan residual reduction and overcut directly.",
+    "gates": {
+      "val_mae_max": 0.16,
+      "val_r2_min": 0.6,
+      "dres_r2_min": 0.1,
+      "surface_rmse_reduction_min": 0.03,
+      "conformance_min": 0.0,
+      "overcut_cells_max": 12,
+      "safety_violation_max": 0,
+      "inference_p99_ms_max": 10.0
+    },
+    "rollout_episodes": 5,
+    "rollout_seconds": 150
+  },
+  "deploy": {
+    "_comment": "Added item: model packaging, transfer and rollback",
+    "package": {
+      "include_norm_stats": true,
+      "include_config_hash": true,
+      "signature": "sha256"
+    },
+    "target": "edge://EXC-21T-001/models",
+    "default_model": "sp_ft",
+    "_default_model": "Initial model loaded when no model is active: sp_ft (scenario-diverse fine-tune), the best in the learning strategy comparison",
+    "keep_previous_versions": 3,
+    "rollback_on": [
+      "watchdog_timeout",
+      "safety_violation",
+      "checksum_mismatch"
+    ],
+    "hybrid_loading": true,
+    "hybrid_loading_engage_m3": 0.55,
+    "hybrid_loading_release_m3": 0.02,
+    "_comment_hybrid": "The planner handles the loading phase (from a full bucket to dumping in the truck) and the learned policy handles digging. The target pose there is already known from survey and there is no resistance, so there is little reason to learn it by behavior cloning, and load accuracy actually dropped to 22% in that phase only. Set false to let the policy drive every phase.",
+    "stall_recovery": true,
+    "stall_window_s": 20.0,
+    "stall_min_progress_m3": 0.02,
+    "stall_recover_max_s": 25.0,
+    "_comment_stall": "If cut volume does not grow for a set time, it is treated as a stall and the planner brings the machine back to the dig point. The learned policy occasionally freezes in an idle pose (1 in 10 unseen terrains); instead of fixing the model, the deploy layer catches it, so a silent failure becomes a visible event."
+  },
+  "autorun": {
+    "_comment": "Added item: manual/autonomous switching and safety",
+    "control_rate_hz": 100,
+    "mode_switch": {
+      "owner": "orin.mode_switch",
+      "default": "manual",
+      "transition_ramp_ms": 400
+    },
+    "safety": {
+      "deadman_required": true,
+      "estop_latency_ms": 50,
+      "operator_override_priority": true,
+      "geofence": true,
+      "max_pilot_pressure_bar": 40,
+      "stall_torque_guard": true,
+      "geofence_bearing_margin_deg": 32.0,
+      "_comment_geofence": "The work-area limit checks both radius and bearing. The allowed area is the fan that contains the plan sector and the truck, plus a margin angle. Zeroing every command outside the area would leave the machine stuck outside forever, so swing toward the return direction is still allowed.",
+      "geofence_dwell_s": 0.3
+    },
+    "abort_on": [
+      "network_loss_s>5",
+      "pose_covariance_high",
+      "geofence_exit",
+      "estop"
+    ]
+  },
+  "plan": {
+    "_comment": "Earthwork plan: pie (fan-shaped) cut region below the ground point cloud",
+    "sector_center_deg": 0.0,
+    "sector_span_deg": 40.0,
+    "radius_inner_m": 4.5,
+    "radius_outer_m": 7.5,
+    "depth_below_surface_m": 0.45,
+    "lift_thickness_m": 0.15,
+    "passes": 3,
+    "target_volume_m3": null,
+    "band_width_m": 1.1,
+    "_comment_sweep": "Digging order sweeps the outer band from one end to the other, then moves inward. The cut boundary has to stay visible in the residual map so the model can read 'where to dig next' from the map."
+  },
+  "simulation": {
+    "_comment": "Virtual data generation so everything runs without real ROS 2 / Orin hardware",
+    "enabled": true,
+    "realtime_factor": 1.0,
+    "stream_hz": 20,
+    "episode_length_s": 90,
+    "soil": {
+      "profile": "mixed",
+      "density_kg_m3": 1850,
+      "cohesion_kpa": 12.0,
+      "friction_deg": 32.0,
+      "heterogeneity": 0.25,
+      "boulder_probability": 0.05
+    },
+    "terrain": {
+      "grid_m": 0.25,
+      "base_elevation_m": 0.0,
+      "roughness_m": 0.18,
+      "slope_deg": 2.5,
+      "seed": 7,
+      "variation": 0.45,
+      "fixed": false,
+      "_comment_variation": "Each episode builds a new ground surface. Slope direction and magnitude and undulation amplitude vary together within ±45%. Previously the seed was fixed, so training and evaluation both used the same single terrain and generalization was never measured. Set fixed=true for the old behavior."
+    },
+    "operator": {
+      "style": "skilled",
+      "cycle_s": 18.0,
+      "noise": 0.08,
+      "reaction_lag_s": 0.18,
+      "perturb_probability": 0.03,
+      "perturb_scale": 0.35,
+      "perturb_duration_s": 0.4,
+      "load_min_m3": 0.7,
+      "lift_clearance_m": 0.9,
+      "_comment_load": "Switch to loading once the bucket holds 70% of capacity. It used to switch at 0.12 m3 (12% of capacity), so training data only covered bucket loads of 0-0.17; one extra dig pushed observations outside the training distribution and the policy could not recover. This also matches a real 21 t class work cycle (about 20 s, 0.7 m3 per cycle).",
+      "load_min_jitter": 0.25
+    },
+    "scenario": {
+      "_comment": "Synthetic data scenario diversification. Enable during acquisition with --set simulation.scenario.randomize=true. Off by default so the web view and evaluation run the standard plan (lift 0.15 m, depth 0.45 m).",
+      "randomize": false,
+      "lift_choices_m": [
+        0.1,
+        0.15,
+        0.2,
+        0.25
+      ],
+      "lifts_range": [
+        2,
+        4
+      ],
+      "max_depth_m": 0.8,
+      "span_range_deg": [
+        30.0,
+        50.0
+      ],
+      "cohesion_range_kpa": [
+        6.0,
+        25.0
+      ],
+      "density_range": [
+        1650.0,
+        2000.0
+      ],
+      "heterogeneity_range": [
+        0.1,
+        0.4
+      ],
+      "mid_job_probability": 0.5
+    }
+  },
+  "ui": {
+    "theme": "dark",
+    "lang": "en",
+    "langs": [
+      "ko",
+      "en"
+    ],
+    "modes": [
+      "monitor",
+      "plan",
+      "train",
+      "deploy",
+      "autorun"
+    ],
+    "default_mode": "monitor",
+    "panels": {
+      "top_h": 56,
+      "left_w": 300,
+      "right_w": 340,
+      "bottom_h": 190,
+      "min_left_w": 200,
+      "min_right_w": 220,
+      "min_bottom_h": 90
+    },
+    "viewport": {
+      "point_size": 0.11,
+      "show_grid": true,
+      "show_axes": true,
+      "show_machine": true,
+      "show_plan": true,
+      "camera": {
+        "pos": [
+          18.0,
+          14.0,
+          18.0
+        ],
+        "target": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "colormap": "elevation",
+      "terrain_lod_m": 0.3
+    },
+    "log_buffer": 400,
+    "poll_ms": 200
+  },
+  "server": {
+    "host": "127.0.0.1",
+    "port": 8800,
+    "debug": false
+  },
+  "dagger": {
+    "_comment": "Off-distribution correction re-collection. Teacher labels are attached to states the policy visited and added to the data.",
+    "rounds": 2,
+    "episodes_per_round": 3,
+    "seconds": 90,
+    "beta_schedule": [
+      0.8,
+      0.6,
+      0.4
+    ]
+  }
+}

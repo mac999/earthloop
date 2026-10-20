@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.venv/
+runs/*
+!runs/models/
+runs/models/*
+!runs/models/sp_ft.*
+!runs/models/sp_dag1.*
+!runs/models/strategies.*
+!runs/models/vm_*.json
+*.zip
+*.webm
+.DS_Store

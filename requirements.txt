@@ -1,0 +1,5 @@
+# EarthLoop simulator: minimal dependencies
+# The transformer is implemented directly in NumPy, no deep learning framework.
+numpy>=1.24
+flask>=3.0
+matplotlib>=3.7   # training curves and report plots (report command)

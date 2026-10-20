@@ -1,0 +1,353 @@
+[
+ {
+  "kind": "teacher",
+  "name": "Teacher",
+  "strategy": "Rule-based reactive operator (uses true terrain and bucket load); reference",
+  "std": {
+   "red": 28.9,
+   "min": 26.7,
+   "ge20": "8/8",
+   "conf": 28.1,
+   "pct_teacher": 100.0
+  },
+  "div": {
+   "red": 25.3,
+   "min": 11.5,
+   "ge20": "4/8",
+   "conf": 31.7,
+   "pct_teacher": 100.0
+  },
+  "hard": {
+   "red": 36.3,
+   "min": 24.8,
+   "ge20": "5/5",
+   "conf": 53.9,
+   "pct_teacher": 100.0
+  },
+  "avg_pct": 100.0
+ },
+ {
+  "kind": "sp_v2",
+  "name": "BC only",
+  "strategy": "Behavior cloning of teacher demos only (no DAgger)",
+  "std": {
+   "red": 8.3,
+   "min": 1.8,
+   "ge20": "0/8",
+   "conf": 5.7,
+   "pct_teacher": 29.0
+  },
+  "div": {
+   "red": 10.0,
+   "min": 3.4,
+   "ge20": "1/8",
+   "conf": 10.3,
+   "pct_teacher": 39.0
+  },
+  "hard": {
+   "red": 6.7,
+   "min": 0.0,
+   "ge20": "1/5",
+   "conf": 15.7,
+   "pct_teacher": 18.0
+  },
+  "avg_pct": 29.0
+ },
+ {
+  "kind": "sp_v3",
+  "name": "BC + phase balance",
+  "strategy": "BC + oversampled loading phase",
+  "std": {
+   "red": 19.1,
+   "min": 7.8,
+   "ge20": "4/8",
+   "conf": 10.7,
+   "pct_teacher": 66.0
+  },
+  "div": {
+   "red": 15.4,
+   "min": 2.8,
+   "ge20": "2/8",
+   "conf": 14.8,
+   "pct_teacher": 61.0
+  },
+  "hard": {
+   "red": 21.9,
+   "min": 2.3,
+   "ge20": "1/5",
+   "conf": 36.0,
+   "pct_teacher": 60.0
+  },
+  "avg_pct": 62.0
+ },
+ {
+  "kind": "sp_dag1@noclip",
+  "name": "DAgger (no clip)",
+  "strategy": "1 DAgger round, before the root-cause fix; no input clipping",
+  "std": {
+   "red": 22.2,
+   "min": 1.7,
+   "ge20": "6/8",
+   "conf": 10.4,
+   "pct_teacher": 77.0
+  },
+  "div": {
+   "red": 16.0,
+   "min": 0.9,
+   "ge20": "4/8",
+   "conf": 15.2,
+   "pct_teacher": 63.0
+  },
+  "hard": {
+   "red": 18.0,
+   "min": 6.2,
+   "ge20": "2/5",
+   "conf": 31.1,
+   "pct_teacher": 49.0
+  },
+  "avg_pct": 63.0
+ },
+ {
+  "kind": "sp_dag1",
+  "name": "DAgger + input clip",
+  "strategy": "1 DAgger round + ±5σ inference input clipping (after the fix)",
+  "std": {
+   "red": 31.6,
+   "min": 22.0,
+   "ge20": "8/8",
+   "conf": 17.2,
+   "pct_teacher": 109.0
+  },
+  "div": {
+   "red": 15.3,
+   "min": 7.2,
+   "ge20": "2/8",
+   "conf": 11.2,
+   "pct_teacher": 61.0
+  },
+  "hard": {
+   "red": 17.8,
+   "min": 5.8,
+   "ge20": "3/5",
+   "conf": 28.5,
+   "pct_teacher": 49.0
+  },
+  "avg_pct": 73.0
+ },
+ {
+  "kind": "sp_t2",
+  "name": "Terrain-varied + DAgger",
+  "strategy": "Trained from scratch on terrain-varied data + DAgger",
+  "std": {
+   "red": 10.0,
+   "min": 2.3,
+   "ge20": "0/8",
+   "conf": 4.6,
+   "pct_teacher": 35.0
+  },
+  "div": {
+   "red": 10.4,
+   "min": 2.6,
+   "ge20": "1/8",
+   "conf": 10.5,
+   "pct_teacher": 41.0
+  },
+  "hard": {
+   "red": 16.3,
+   "min": 3.5,
+   "ge20": "1/5",
+   "conf": 26.0,
+   "pct_teacher": 45.0
+  },
+  "avg_pct": 40.0
+ },
+ {
+  "kind": "exp_b0",
+  "name": "Std floor + clip",
+  "strategy": "Surface std floor 0.05 + clipping in training and inference",
+  "std": {
+   "red": 23.8,
+   "min": 9.4,
+   "ge20": "7/8",
+   "conf": 20.6,
+   "pct_teacher": 82.0
+  },
+  "div": {
+   "red": 17.7,
+   "min": 4.4,
+   "ge20": "3/8",
+   "conf": 19.7,
+   "pct_teacher": 70.0
+  },
+  "hard": {
+   "red": 10.3,
+   "min": 2.2,
+   "ge20": "1/5",
+   "conf": 24.1,
+   "pct_teacher": 28.0
+  },
+  "avg_pct": 60.0
+ },
+ {
+  "kind": "exp_b2",
+  "name": "Surface masking",
+  "strategy": "exp_b0 + random surface token masking",
+  "std": {
+   "red": 22.3,
+   "min": 9.5,
+   "ge20": "3/8",
+   "conf": 13.9,
+   "pct_teacher": 77.0
+  },
+  "div": {
+   "red": 24.3,
+   "min": 8.6,
+   "ge20": "5/8",
+   "conf": 22.8,
+   "pct_teacher": 96.0
+  },
+  "hard": {
+   "red": 20.9,
+   "min": 5.2,
+   "ge20": "3/5",
+   "conf": 31.6,
+   "pct_teacher": 58.0
+  },
+  "avg_pct": 77.0
+ },
+ {
+  "kind": "exp_b1",
+  "name": "Action chunking 25",
+  "strategy": "exp_b0 + 25-step action chunking",
+  "std": {
+   "red": 6.7,
+   "min": 0.0,
+   "ge20": "0/8",
+   "conf": 6.0,
+   "pct_teacher": 23.0
+  },
+  "div": {
+   "red": 2.5,
+   "min": 0.0,
+   "ge20": "0/8",
+   "conf": 5.2,
+   "pct_teacher": 10.0
+  },
+  "hard": {
+   "red": 1.8,
+   "min": 0.4,
+   "ge20": "0/5",
+   "conf": 12.2,
+   "pct_teacher": 5.0
+  },
+  "avg_pct": 13.0
+ },
+ {
+  "kind": "sp_div",
+  "name": "Scenario-diverse (scratch)",
+  "strategy": "Randomized lift, depth, soil and mid-job start + DART, from scratch",
+  "std": {
+   "red": 7.9,
+   "min": 3.3,
+   "ge20": "0/8",
+   "conf": 4.4,
+   "pct_teacher": 27.0
+  },
+  "div": {
+   "red": 11.1,
+   "min": 3.6,
+   "ge20": "1/8",
+   "conf": 9.9,
+   "pct_teacher": 44.0
+  },
+  "hard": {
+   "red": 13.9,
+   "min": 7.3,
+   "ge20": "1/5",
+   "conf": 25.0,
+   "pct_teacher": 38.0
+  },
+  "avg_pct": 36.0
+ },
+ {
+  "kind": "sp_div_aug",
+  "name": "Scenario-diverse + aug",
+  "strategy": "Above + left/right mirror and input noise augmentation, from scratch",
+  "std": {
+   "red": 12.4,
+   "min": 1.9,
+   "ge20": "2/8",
+   "conf": 10.7,
+   "pct_teacher": 43.0
+  },
+  "div": {
+   "red": 9.2,
+   "min": 4.0,
+   "ge20": "1/8",
+   "conf": 11.1,
+   "pct_teacher": 36.0
+  },
+  "hard": {
+   "red": 25.9,
+   "min": 4.5,
+   "ge20": "3/5",
+   "conf": 38.9,
+   "pct_teacher": 71.0
+  },
+  "avg_pct": 50.0
+ },
+ {
+  "kind": "sp_ft",
+  "name": "Scenario-diverse fine-tune",
+  "strategy": "Fine-tuned from sp_dag1 weights on diversified data (default)",
+  "std": {
+   "red": 33.5,
+   "min": 26.0,
+   "ge20": "8/8",
+   "conf": 20.0,
+   "pct_teacher": 116.0
+  },
+  "div": {
+   "red": 27.0,
+   "min": 12.4,
+   "ge20": "5/8",
+   "conf": 17.8,
+   "pct_teacher": 107.0
+  },
+  "hard": {
+   "red": 19.9,
+   "min": 14.3,
+   "ge20": "2/5",
+   "conf": 28.5,
+   "pct_teacher": 55.0
+  },
+  "avg_pct": 93.0
+ },
+ {
+  "kind": "sp_ft_aug",
+  "name": "Fine-tune + aug",
+  "strategy": "Above + mirror and noise augmentation",
+  "std": {
+   "red": 25.4,
+   "min": 14.3,
+   "ge20": "5/8",
+   "conf": 11.8,
+   "pct_teacher": 88.0
+  },
+  "div": {
+   "red": 23.0,
+   "min": 4.5,
+   "ge20": "4/8",
+   "conf": 17.1,
+   "pct_teacher": 91.0
+  },
+  "hard": {
+   "red": 19.7,
+   "min": 8.0,
+   "ge20": "2/5",
+   "conf": 29.5,
+   "pct_teacher": 54.0
+  },
+  "avg_pct": 78.0
+ }
+]
