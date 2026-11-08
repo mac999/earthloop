@@ -357,6 +357,13 @@ class ResidualField:
         self.clip_m = float(s.get("clip_m", 1.5))
         self.tolerance_m = float(s.get("tolerance_m", 0.05))
 
+    def bind(self, plan) -> "ResidualField":
+        """Take the use case's tolerance from the plan (machines/<kind>.json objective.tolerance)."""
+        tol = getattr(plan, "tolerance", None)
+        if tol is not None:
+            self.tolerance_m = float(tol)
+        return self
+
     @property
     def n_cells(self) -> int:
         return self.n_r * self.n_a
@@ -365,38 +372,20 @@ class ResidualField:
     def token_dim(self) -> int:
         return self.n_r * 2            # per bearing: (residual profile, confidence profile)
 
-    def _grid(self, plan):
-        """Polar grid fixed to the plan sector (including the margin).
+    def grid(self, plan):
+        """Token grid (X, Y) of shape (n_a, n_r); the plan owns the geometry."""
+        return plan.residual_grid(self.n_a, self.n_r, self.margin_r, self.margin_a)
 
-        Fixing it to the plan frame instead of the swing frame keeps the residual map
-        stationary, which makes learning much easier. Where the machine is currently
-        facing comes from the proprioceptive channel (``swing_rel_deg``).
-        """
-        rs = np.linspace(max(0.5, plan.radius_inner_m - self.margin_r),
-                         plan.radius_outer_m + self.margin_r, self.n_r)
-        half = plan.sector_span_deg / 2.0 + self.margin_a
-        das = np.linspace(-half, half, self.n_a)
-        A, R = np.meshgrid(das, rs, indexing="ij")          # (n_a, n_r)
-        ang = (plan.sector_center_deg + A) * D2R
-        return R * np.cos(ang), R * np.sin(ang)
-
-    def sample(self, slam_map: SlamMap, plan, terrain, swing_deg: float = 0.0) -> dict:
+    def sample(self, slam_map: SlamMap, plan, terrain) -> dict:
         """(n_a, n_r) residual and confidence grids plus tokens."""
-        X, Y = self._grid(plan)
-        fallback = terrain.base_elevation
+        X, Y = self.grid(plan)
+        fallback = getattr(slam_map, "fallback", terrain.base_elevation)
         zs = np.asarray(slam_map.elevation_at(X, Y, fallback), float)
         cf = np.asarray(slam_map.confidence_at(X, Y), float)
         known = np.asarray(~np.isnan(slam_map.z[slam_map._idx(X, Y)]), float)
 
-        nx, ny = terrain.z0.shape
-        ix = np.clip(np.round(X / terrain.grid_m + (nx - 1) / 2.0).astype(int), 0, nx - 1)
-        iy = np.clip(np.round(Y / terrain.grid_m + (ny - 1) / 2.0).astype(int), 0, ny - 1)
-        tz = terrain.z0[ix, iy] - plan.depth_below_surface_m
-        rr = np.hypot(X, Y)
-        aa = np.degrees(np.arctan2(Y, X))
-        da = ((aa - plan.sector_center_deg + 180.0) % 360.0) - 180.0
-        inplan = ((rr >= plan.radius_inner_m) & (rr <= plan.radius_outer_m)
-                  & (np.abs(da) <= plan.sector_span_deg / 2.0)).astype(float)
+        tz = plan.target_grid(terrain, X, Y)
+        inplan = np.asarray(plan.contains_xy(X, Y), float)
 
         resid = (zs - tz) * inplan
         resid = np.clip(resid, -self.clip_m, self.clip_m)
@@ -428,7 +417,9 @@ class ResidualField:
             m = np.asarray(known_at(X, Y), bool)
             d_all = d_all[m]
         res = d_all
-        over = np.maximum(d_all, 0.0)
+        # direction = +1 for cutting (surface above plan is work left), -1 for filling
+        sgn = float(getattr(plan, "direction", 1) or 1)
+        over = np.maximum(sgn * d_all, 0.0)
         if res.size == 0:
             return {"rmse_m": 0.0, "mae_m": 0.0, "conformance": 0.0,
                     "overcut_cells": 0, "remaining_m3": 0.0,
@@ -439,7 +430,7 @@ class ResidualField:
             "rmse_m": float(np.sqrt(np.mean(a ** 2))),
             "mae_m": float(np.mean(np.abs(a))),
             "conformance": float(np.mean(np.abs(a) <= self.tolerance_m)),
-            "overcut_cells": int(np.sum(a < -self.tolerance_m)),
+            "overcut_cells": int(np.sum(sgn * a < -self.tolerance_m)),
             "remaining_m3": float(np.sum(over) * cell),
             "cells": int(len(a)), "plan_cells": total,
             "coverage": float(len(a) / max(1, total)),
@@ -459,21 +450,25 @@ class SlamPipeline:
         self.tracker = PoseTracker(cfg, self.rng)
         ex = cfg.section("site.extent_m")
         self.map = SlamMap(cfg, float(ex.get("x", 60)), float(ex.get("y", 60)))
-        self.field = ResidualField(cfg)
+        self.field = ResidualField(cfg).bind(plan)
         self.scan_hz = float(cfg.get("sensors.lidar.0.rate_hz", 10))
         self._next_scan = 0.0
         self.last = {"points": 0, "cells": 0, "scan_t": -1.0}
         self._cached = None
 
-    def step(self, t: float, dt: float, swing_deg: float) -> dict | None:
-        """Update the map on the scan schedule. Returns a result only on updated frames."""
+    def step(self, t: float, dt: float, heading_deg: float, body_xy=(0.0, 0.0)) -> dict | None:
+        """Update the map on the scan schedule. Returns a result only on updated frames.
+
+        ``heading_deg`` is the LiDAR mount frame heading (swing on the excavator, vehicle
+        heading on a tracked or wheeled machine) and ``body_xy`` the machine position.
+        """
         if t < self._next_scan:
             return None
         self._next_scan = t + 1.0 / max(self.scan_hz, 1e-3)
 
-        sc = self.scanner.scan(swing_deg)
+        sc = self.scanner.scan(heading_deg, body_xy)
         pts = sc["points"]
-        pose = self.tracker.update(t, dt, (0.0, 0.0), 0.0, len(pts))
+        pose = self.tracker.update(t, dt, body_xy, heading_deg, len(pts))
 
         if len(pts):
             # Apply the estimated pose error to the points (the SLAM map is in the estimated frame)
@@ -488,8 +483,8 @@ class SlamPipeline:
         self._cached = None
         return self.last
 
-    def residual(self, swing_deg: float = 0.0) -> dict:
-        return self.field.sample(self.map, self.plan, self.terrain, swing_deg)
+    def residual(self) -> dict:
+        return self.field.sample(self.map, self.plan, self.terrain)
 
     def objective_slam(self) -> dict:
         def known(X, Y):

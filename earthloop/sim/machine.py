@@ -27,6 +27,7 @@ from ..kinematics import (
     clamp_joints,
     planar_chain,
 )
+from ..soil import Resistance
 
 ACTION_KEYS = ("joy_left_x", "joy_left_y", "joy_right_x", "joy_right_y")
 
@@ -45,6 +46,17 @@ class MachineState:
     depth_to_target_m: float = 0.0
     dug_volume_m3: float = 0.0
     t: float = 0.0
+    # Cost counters: engine energy, fuel and time spent working
+    energy_kj: float = 0.0
+    fuel_l: float = 0.0
+    work_s: float = 0.0
+    # Undercarriage pose (fixed for the excavator) and the LiDAR mount frame heading
+    body_xy: np.ndarray = field(default_factory=lambda: np.zeros(2))
+    body_heading_deg: float = 0.0
+
+    @property
+    def sensor_heading_deg(self) -> float:
+        return self.joints.swing
 
 
 class ExcavatorSim:
@@ -64,6 +76,12 @@ class ExcavatorSim:
         self.soil_density = float(soil.get("density_kg_m3", 1800))
         self.cohesion = float(soil.get("cohesion_kpa", 10.0))
         self.lag_s = float(cfg.get("simulation.operator.reaction_lag_s", 0.15))
+        # Tool-soil resistance (FEE or the legacy law) for a 1.0 m bucket at a 60 deg rake
+        self.resist = Resistance(cfg, tool_rake_deg=60.0, tool_width_m=1.0)
+        eng = cfg.section("machine.engine")
+        self.idle_kw = float(eng.get("idle_kw", 12.0))
+        self.sfc = float(eng.get("sfc_l_per_kwh", 0.22))
+        self.pump_flow = float(eng.get("pump_flow_l_min", 240.0)) / 60000.0     # m³/s at full demand
         self.state = MachineState(joints=joints or JointState())
         # Design-surface (plan floor) protection. This is built into commercial machine
         # control and the autonomy layer sits on top, so the simulator enforces it here too.
@@ -117,9 +135,14 @@ class ExcavatorSim:
         if target_z is not None:
             st.depth_to_target_m = float(st.tip_world[2] - target_z)
 
-        st.engine_rpm = 1500.0 + 420.0 * float(np.clip(np.abs(st.cmd).max(), 0, 1)) \
-            + self.rng.normal(0, 8.0)
-        st.pilot_pressure_bar = 5.0 + 33.0 * float(np.clip(np.abs(st.cmd).max(), 0, 1))
+        act = float(np.clip(np.abs(st.cmd).max(), 0, 1))
+        st.engine_rpm = 1500.0 + 420.0 * act + self.rng.normal(0, 8.0)
+        st.pilot_pressure_bar = 5.0 + 33.0 * act
+        # Engine power = hydraulic power (pump pressure x flow demand) + idle; fuel from specific consumption
+        p_kw = st.pressures_bar.get("p_pump", 0.0) * 1e5 * self.pump_flow * act / 1000.0 + self.idle_kw
+        st.energy_kj += p_kw * dt
+        st.fuel_l += p_kw * self.sfc / 3600.0 * dt
+        st.work_s += dt if act > 0.1 else 0.0
         st.t += dt
         return st
 
@@ -138,11 +161,14 @@ class ExcavatorSim:
 
         tip_speed = float(np.linalg.norm(self._tip_velocity()))
         if pen > 0.0:
-            width = 1.0                          # assumed bucket width (m)
-            # Very simplified dig resistance: cross-section x (cohesion + hardness) x speed factor
-            area = min(pen, 0.6) * width
-            resist = area * (self.cohesion + 48.0 * hardness) * (0.6 + 0.9 * min(tip_speed / 1.2, 1.5))
-            st.soil_resistance_kn = float(resist)
+            if self.resist.model == "fee":
+                st.soil_resistance_kn = self.resist.fee_force_kn(min(pen, 0.6), tip_speed, hardness=hardness)
+            else:
+                width = 1.0                          # assumed bucket width (m)
+                # Legacy law: cross-section x (cohesion + hardness) x speed factor
+                area = min(pen, 0.6) * width
+                resist = area * (self.cohesion + 48.0 * hardness) * (0.6 + 0.9 * min(tip_speed / 1.2, 1.5))
+                st.soil_resistance_kn = float(resist)
 
             if tip_speed > 0.05 and st.bucket_fill_m3 < self.capacity:
                 radius = 0.55

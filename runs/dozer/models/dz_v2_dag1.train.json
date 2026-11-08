@@ -1,0 +1,176 @@
+{
+  "name": "dz_v2_dag1",
+  "path": "/home/tom3/project/earthloop/runs/dozer/models/dz_v2_dag1.npz",
+  "dataset": "dz_v2_dag1",
+  "epochs_run": 20,
+  "best_epoch": 2,
+  "val_mae": 0.08223,
+  "val_r2": 0.87674,
+  "val_dres_r2": 0.79542,
+  "n_params": 75405,
+  "n_bins": 11,
+  "ablate_surface": false,
+  "wall_s": 66.98,
+  "history": [
+    {
+      "epoch": 1,
+      "loss": 0.651815,
+      "val_mae": 0.08272,
+      "val_r2": 0.88527,
+      "val_dres_r2": 0.78491,
+      "elapsed_s": 3.41
+    },
+    {
+      "epoch": 2,
+      "loss": 0.472058,
+      "val_mae": 0.08223,
+      "val_r2": 0.87674,
+      "val_dres_r2": 0.79542,
+      "elapsed_s": 6.78
+    },
+    {
+      "epoch": 3,
+      "loss": 0.40487,
+      "val_mae": 0.08283,
+      "val_r2": 0.87601,
+      "val_dres_r2": 0.77946,
+      "elapsed_s": 10.15
+    },
+    {
+      "epoch": 4,
+      "loss": 0.350774,
+      "val_mae": 0.08535,
+      "val_r2": 0.87497,
+      "val_dres_r2": 0.7751,
+      "elapsed_s": 13.48
+    },
+    {
+      "epoch": 5,
+      "loss": 0.311103,
+      "val_mae": 0.08637,
+      "val_r2": 0.86875,
+      "val_dres_r2": 0.77493,
+      "elapsed_s": 16.79
+    },
+    {
+      "epoch": 6,
+      "loss": 0.276594,
+      "val_mae": 0.08839,
+      "val_r2": 0.86651,
+      "val_dres_r2": 0.76787,
+      "elapsed_s": 20.17
+    },
+    {
+      "epoch": 7,
+      "loss": 0.24938,
+      "val_mae": 0.09042,
+      "val_r2": 0.85651,
+      "val_dres_r2": 0.76969,
+      "elapsed_s": 23.41
+    },
+    {
+      "epoch": 8,
+      "loss": 0.223684,
+      "val_mae": 0.09133,
+      "val_r2": 0.85188,
+      "val_dres_r2": 0.76883,
+      "elapsed_s": 26.81
+    },
+    {
+      "epoch": 9,
+      "loss": 0.202346,
+      "val_mae": 0.08914,
+      "val_r2": 0.86196,
+      "val_dres_r2": 0.77207,
+      "elapsed_s": 30.25
+    },
+    {
+      "epoch": 10,
+      "loss": 0.179468,
+      "val_mae": 0.09369,
+      "val_r2": 0.84532,
+      "val_dres_r2": 0.76324,
+      "elapsed_s": 33.56
+    },
+    {
+      "epoch": 11,
+      "loss": 0.161825,
+      "val_mae": 0.0937,
+      "val_r2": 0.84789,
+      "val_dres_r2": 0.76833,
+      "elapsed_s": 36.95
+    },
+    {
+      "epoch": 12,
+      "loss": 0.143825,
+      "val_mae": 0.09516,
+      "val_r2": 0.84516,
+      "val_dres_r2": 0.7498,
+      "elapsed_s": 40.23
+    },
+    {
+      "epoch": 13,
+      "loss": 0.13087,
+      "val_mae": 0.09672,
+      "val_r2": 0.84284,
+      "val_dres_r2": 0.74719,
+      "elapsed_s": 43.47
+    },
+    {
+      "epoch": 14,
+      "loss": 0.11556,
+      "val_mae": 0.09544,
+      "val_r2": 0.84883,
+      "val_dres_r2": 0.76266,
+      "elapsed_s": 46.8
+    },
+    {
+      "epoch": 15,
+      "loss": 0.103712,
+      "val_mae": 0.09689,
+      "val_r2": 0.84372,
+      "val_dres_r2": 0.76373,
+      "elapsed_s": 50.15
+    },
+    {
+      "epoch": 16,
+      "loss": 0.091255,
+      "val_mae": 0.10107,
+      "val_r2": 0.83154,
+      "val_dres_r2": 0.75201,
+      "elapsed_s": 53.48
+    },
+    {
+      "epoch": 17,
+      "loss": 0.081561,
+      "val_mae": 0.10125,
+      "val_r2": 0.82793,
+      "val_dres_r2": 0.74362,
+      "elapsed_s": 56.79
+    },
+    {
+      "epoch": 18,
+      "loss": 0.072488,
+      "val_mae": 0.10067,
+      "val_r2": 0.83557,
+      "val_dres_r2": 0.74417,
+      "elapsed_s": 60.07
+    },
+    {
+      "epoch": 19,
+      "loss": 0.064317,
+      "val_mae": 0.10827,
+      "val_r2": 0.80367,
+      "val_dres_r2": 0.73816,
+      "elapsed_s": 63.38
+    },
+    {
+      "epoch": 20,
+      "loss": 0.057323,
+      "val_mae": 0.10571,
+      "val_r2": 0.81534,
+      "val_dres_r2": 0.74828,
+      "elapsed_s": 66.7
+    }
+  ]
+}

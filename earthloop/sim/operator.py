@@ -81,7 +81,8 @@ class ScriptedOperator:
         # Randomize the payload that triggers loading per episode. A fixed value cuts the
         # payload distribution off sharply there, so digging slightly more pushes
         # observations out of distribution (the policy did freeze saturated at 1.0 m³).
-        base = float(oc.get("load_min_m3", 0.70))
+        pat = getattr(plan, "pattern", {}) or {}
+        base = float(pat.get("load_min_m3", oc.get("load_min_m3", 0.70)))
         jit = float(oc.get("load_min_jitter", 0.25))
         r = rng if rng is not None else np.random.default_rng(0)
         self.load_min = float(np.clip(base * r.uniform(1.0 - jit, 1.0 + jit),
@@ -91,7 +92,7 @@ class ScriptedOperator:
         # With thin lifts it is normal for one bucket to take 2-3 passes.
         self.inner_stop = (plan.radius_inner_m if plan else 4.5) + 0.15
         self.outer_m = plan.radius_outer_m if plan else 7.5
-        self.stroke_m = float(oc.get("stroke_m", 2.5))
+        self.stroke_m = float(pat.get("stroke_m", oc.get("stroke_m", 2.5)))
         self._arm_prev = 0.0
         # Cut thickness per pass = lift thickness. Biting deeper increases overdig and
         # the plan surface does not come down layer by layer.

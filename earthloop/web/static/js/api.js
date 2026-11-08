@@ -21,6 +21,9 @@ export const api = {
   assets:   ()            => req('/api/assets'),
   job:      ()            => req('/api/job'),
   strategies: ()          => req('/api/strategies'),
+  machines: ()            => req('/api/machines'),
+  setMachine: (kind)      => req('/api/machine',
+                { method: 'POST', headers: J, body: JSON.stringify({ kind }) }),
   setStrategy: (key)      => req('/api/strategy',
                 { method: 'POST', headers: J, body: JSON.stringify({ key }) }),
 

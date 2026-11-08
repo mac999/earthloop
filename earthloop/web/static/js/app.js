@@ -60,6 +60,7 @@ async function boot() {
   window.addEventListener('resize', () => vp.resize());
 
   S.config = await api.config().catch(() => null);
+  await refreshMachines();
   await refreshScene();
   await refreshChannels();
   await refreshAssets();
@@ -85,7 +86,7 @@ async function tick() {
     vp.setPose(st.pose, st.operator);
     vp.setTruck(st.truck);
 
-    if (st.playing && Date.now() - S.lastScene > 1400) {
+    if (st.playing && Date.now() - S.lastScene > (BOOT.ui?.scene_refresh_ms ?? 500)) {
       S.lastScene = Date.now();
       refreshScene(false);
     }
@@ -140,6 +141,36 @@ async function refreshAssets() {
   renderModelPane($('#model-pane'), S.assets, S.state, { selectedModel: S.selection?.name });
 }
 
+async function refreshMachines() {
+  S.machines = await api.machines().catch(() => null);
+  const sel = $('#machine');
+  if (!S.machines) { sel.closest('label').classList.add('hidden'); return; }
+  const cur = S.machines.current?.kind;
+  sel.innerHTML = S.machines.items.map((m) =>
+    `<option value="${esc(m.kind)}" ${m.kind === cur ? 'selected' : ''}>${esc(t('machine.' + m.kind, pick(m.label, m.kind)))}</option>`).join('');
+  sel.disabled = S.machines.items.length < 2;
+}
+
+// Switch machine kind: the engine reloads its config and rebuilds the scene,
+// so every panel is refreshed from scratch.
+async function switchMachine(kind) {
+  const st = await api.setMachine(kind).catch((err) => {
+    appendLogs($('#log'), [{ ts: Date.now() / 1000, level: 'warn', stage: 'ui',
+      message: err.body?.error || String(err) }], S.logFilters);
+    return null;
+  });
+  if (!st) { await refreshMachines(); return; }
+  S.state = st; S.selection = null; S.channelDetail = null;
+  S.lastLogTs = 0; S.seenLogs = new Set(); $('#log').innerHTML = '';
+  S.config = await api.config().catch(() => S.config);
+  vp.setTerrain(st.terrain); vp.setPlan(st.plan_mesh); vp.setResidual(st.residual_grid);
+  vp.setTruck(st.truck); vp.clearTrail();
+  await refreshMachines();
+  await refreshChannels();
+  await refreshAssets();
+  paintTop(st); paintHud(st); paintOverlay(st); paintInspector();
+}
+
 async function refreshChannelDetail() {
   if (S.selection?.type !== 'channel') return;
   S.channelDetail = await api.channel(S.selection.id).catch(() => null);
@@ -177,9 +208,11 @@ function bindTopbar() {
   $('#speed').addEventListener('change', async (e) => {
     S.state = await api.sim('speed', parseFloat(e.target.value));
   });
+  $('#machine').addEventListener('change', (e) => switchMachine(e.target.value));
   $('#btn-lang').addEventListener('click', () => {
     toggleLang();
     renderModeTabs();
+    refreshMachines();
     paintTop(S.state); paintOverlay(S.state); paintInspector();
     renderChannels($('#channel-tree'), S.channels,
       { selected: S.selection?.id, filter: S.filter, collapsed: S.collapsed });
@@ -234,20 +267,18 @@ function paintTop(st) {
 
 function paintHud(st) {
   if (!st) return;
-  const p = st.pose || {}, m = st.machine || {}, pl = st.plan || {};
+  const m = st.machine || {}, pl = st.plan || {};
   const sf = st.surface?.truth || {}, sl = st.surface?.slam || {};
-  const tk = st.truck || {};
-  $('#hud').innerHTML = `
-    <div><span class="k">swing/boom</span><b>${fmt(p.swing_deg, 1)}° / ${fmt(p.boom_deg, 1)}°</b></div>
-    <div><span class="k">arm/bucket</span><b>${fmt(p.arm_deg, 1)}° / ${fmt(p.bucket_deg, 1)}°</b></div>
-    <div><span class="k">tip xyz</span><b>${fmt(p.tip?.[0], 2)} ${fmt(p.tip?.[1], 2)} ${fmt(p.tip?.[2], 2)}</b></div>
-    <div><span class="k">fill / resist</span><b>${fmt(m.bucket_fill_m3, 2)} m³ / ${fmt(m.soil_resistance_kn, 0)} kN</b></div>
-    <div><span class="k">pump</span><b>${fmt(m.pressures?.p_pump, 0)} bar</b></div>
-    <div><span class="k">phase</span><b>${st.operator?.phase || '–'} · c${st.operator?.cycle ?? 0}</b></div>
+  const tk = st.truck;
+  // Machine-specific rows come pre-formatted from the kit; the rest is common to every machine.
+  const rows = (m.hud || []).map(([k, v]) => `<div><span class="k">${esc(k)}</span><b>${esc(v)}</b></div>`).join('');
+  $('#hud').innerHTML = rows + `
+    <div><span class="k">phase</span><b>${esc(st.operator?.phase || '–')} · c${st.operator?.cycle ?? 0}</b></div>
     <div><span class="k">plan</span><b>${fmt((pl.progress || 0) * 100, 1)} % · ${fmt(pl.remaining_m3, 1)} m³</b></div>
+    <div><span class="k">task</span><b>${esc(pl.task || '–')} · ${fmt((pl.completion?.score || 0) * 100, 0)} %${pl.completion?.done ? ' ✓' : ''}</b></div>
     <div><span class="k">residual</span><b>${fmt(sf.rmse_m, 3)} m · ${fmt((sf.conformance || 0) * 100, 1)} %</b></div>
-    <div><span class="k">slam cov</span><b>${fmt((sl.coverage || 0) * 100, 0)} % · err ${fmt(Math.abs((sl.rmse_m || 0) - (sf.rmse_m || 0)) * 1000, 1)} mm</b></div>
-    <div><span class="k">truck</span><b>${fmt(tk.load_m3, 2)} / ${fmt(tk.capacity_m3, 0)} m³ · ${fmt((tk.fill_ratio || 0) * 100, 0)} %${tk.trucks_filled ? ` · +${tk.trucks_filled} trucks` : ''}</b></div>`;
+    <div><span class="k">map cov</span><b>${fmt((sl.coverage || 0) * 100, 0)} % · err ${fmt(Math.abs((sl.rmse_m || 0) - (sf.rmse_m || 0)) * 1000, 1)} mm</b></div>` +
+    (tk ? `<div><span class="k">truck</span><b>${fmt(tk.load_m3, 2)} / ${fmt(tk.capacity_m3, 0)} m³ · ${fmt((tk.fill_ratio || 0) * 100, 0)} %${tk.trucks_filled ? ` · +${tk.trucks_filled} trucks` : ''}</b></div>` : '');
 }
 
 // ─────────────────────────────────────────────── per-mode overlays
@@ -295,21 +326,27 @@ function ovMonitor(st) {
 
 function ovPlan(st) {
   const p = st.plan || {};
-  const row = (key, label, min, max, step, val, unit) =>
-    `<div class="ctl-row"><span>${label}</span>
-      <span><input type="range" data-plan="${key}" min="${min}" max="${max}" step="${step}" value="${val}"></span>
-      <span class="val" data-planval="${key}">${fmt(val, 2)}${unit}</span></div>`;
+  const mi = st.machine_info || {};
+  const fields = S.config?.plan_fields || [];
+  const row = (f) =>
+    `<div class="ctl-row"><span>${esc(t(f.label, f.key))}</span>
+      <span><input type="range" data-plan="${esc(f.key)}" min="${f.min}" max="${f.max}" step="${f.step}" value="${p[f.key]}"></span>
+      <span class="val" data-planval="${esc(f.key)}">${fmt(p[f.key], 2)}${esc(f.unit || '')}</span></div>`;
+  const ucs = mi.use_cases || [];
+  const task = ucs.length > 1 ? `<div class="ctl-row"><span>${t('plan.task')}</span>
+      <span><select data-plan-task>${ucs.map((u) =>
+        `<option value="${esc(u.key)}" ${u.key === mi.task ? 'selected' : ''}>${esc(lang() === 'ko' ? (u.ko || u.key) : (u.en || u.key))}</option>`).join('')}</select></span>
+      <span class="val"></span></div>` : '';
   return `<h5>${t('mode.plan')}</h5>
-    ${row('sector_center_deg', t('plan.sector_center'), -180, 180, 1, p.sector_center_deg, '°')}
-    ${row('sector_span_deg', t('plan.sector_span'), 5, 120, 1, p.sector_span_deg, '°')}
-    ${row('radius_inner_m', t('plan.radius_inner'), 2, 9, 0.1, p.radius_inner_m, 'm')}
-    ${row('radius_outer_m', t('plan.radius_outer'), 3, 10.5, 0.1, p.radius_outer_m, 'm')}
-    ${row('depth_below_surface_m', t('plan.depth'), 0.1, 2.5, 0.05, p.depth_below_surface_m, 'm')}
-    ${row('lift_thickness_m', t('plan.lift'), 0.05, 0.6, 0.01, p.lift_thickness_m, 'm')}
+    ${task}
+    ${fields.map(row).join('')}
     <div class="ctl-row"><span>${t('plan.volume')}</span><span></span>
       <span class="val">${fmt(p.planned_m3, 1)}m³</span></div>
-    <div class="ctl-row"><span>lifts</span><span></span>
-      <span class="val">${p.lifts}</span></div>
+    ${(p.completion?.criteria || []).map((c) => `<div class="ctl-row"><span>${esc(c.label)}</span>
+      <span><div class="meter ${c.pass ? 'ok' : 'warn'}"><i style="width:${c.pass ? 100 : 30}%"></i></div></span>
+      <span class="val">${fmt(c.value, 2)} ${esc(c.op)} ${c.limit}</span></div>`).join('')}
+    ${p.lifts != null ? `<div class="ctl-row"><span>lifts</span><span></span>
+      <span class="val">${p.lifts}</span></div>` : ''}
     <div class="ctl-actions"><button class="btn tiny primary" data-plan-apply>${t('plan.apply')}</button></div>`;
 }
 
@@ -421,8 +458,13 @@ function bindOverlay(st) {
   el.querySelector('[data-plan-apply]')?.addEventListener('click', async () => {
     const patch = {};
     el.querySelectorAll('input[data-plan]').forEach((i) => { patch[i.dataset.plan] = parseFloat(i.value); });
+    const ts = el.querySelector('[data-plan-task]');
+    if (ts) patch.task = ts.value;
     const res = await api.plan(patch).catch(() => null);
-    if (res) { S.state = res; vp.setPlan(res.plan_mesh); vp.setTerrain(res.terrain); paintOverlay(res); }
+    if (res) {
+      S.state = res; vp.setPlan(res.plan_mesh); vp.setTerrain(res.terrain);
+      vp.setResidual(res.residual_grid); vp.setTruck(res.truck); paintOverlay(res);
+    }
   });
   el.querySelectorAll('[data-safety]').forEach((b) => {
     b.addEventListener('click', async () => {
@@ -493,7 +535,7 @@ function bindPanels() {
   const map = { 'tgl-points': 'showPoints', 'tgl-plan': 'showPlan',
                 'tgl-machine': 'showMachine', 'tgl-grid': 'showGrid',
                 'tgl-residual': 'showResidual', 'tgl-slam': 'showSlam',
-                'tgl-truck': 'showTruck' };
+                'tgl-truck': 'showTruck', 'tgl-follow': 'follow' };
   for (const [id, key] of Object.entries(map)) {
     $('#' + id).addEventListener('change', (e) => {
       vp.setOption(key, e.target.checked);

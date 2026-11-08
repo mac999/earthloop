@@ -1,0 +1,23 @@
+{
+  "_comment": "Soil material preset. Mohr-Coulomb strength (cohesion, friction), unit weight from density, soil-tool adhesion and friction for the FEE resistance model, Proctor data for compaction, heterogeneity and boulders for the hardness field. simulation.soil.material selects it; any key can be overridden in simulation.soil.",
+  "name": "gravel",
+  "label": {
+    "ko": "자갈 혼합토",
+    "en": "Gravelly soil"
+  },
+  "profile": "gravel",
+  "cohesion_kpa": 4.0,
+  "friction_deg": 38.0,
+  "density_kg_m3": 2000,
+  "adhesion_kpa": 0.5,
+  "soil_tool_friction_deg": 25.0,
+  "heterogeneity": 0.35,
+  "boulder_probability": 0.1,
+  "proctor": {
+    "max_dry_density_kg_m3": 2100,
+    "optimum_moisture_pct": 8.0,
+    "moisture_pct": 7.0,
+    "moisture_sigma_pct": 4.0
+  },
+  "stiffness_mpa": 60.0
+}

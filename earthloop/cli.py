@@ -14,6 +14,7 @@
 
 Common options
     --config PATH         config file (default ./config.json)
+    --machine KIND        machine kind: machines/<KIND>.json (default: machine.kind in config)
     --set key.path=value  temporary config override (repeatable)
     --json                print the result as JSON
 """
@@ -24,10 +25,10 @@ import json
 import sys
 import time
 
+from . import machines
 from .config import Config
 from .pipeline import (acquire, autorun, compress, dagger, dataset, deploy,
                        train, transfer, validate)
-from .sensors import SensorRig
 from .store import Store
 from .terrain import Terrain
 
@@ -69,9 +70,27 @@ def _emit(obj, as_json: bool) -> None:
 
 
 # --- subcommands
+def cmd_machines(cfg, store, args) -> dict:
+    out = []
+    print()
+    for kind in machines.kinds():
+        c = Config.load(args.config, [], machine=kind)
+        kit = machines.get(c)
+        mark = "*" if kind == cfg.machine_kind else " "
+        print(f"  {mark} {kind:<10s} {kit.label.get('en', kind):<12s} {c.get('machine.id')}  "
+              f"workspace {c.get('project.workspace')}")
+        for uc in kit.use_cases:
+            print(f"      - {uc.get('key'):<14s} {uc.get('en', '')}")
+        out.append({"kind": kind, "label": kit.label, "id": c.get("machine.id"),
+                    "use_cases": kit.use_cases, "workspace": c.get("project.workspace")})
+    print()
+    return {"current": cfg.machine_kind, "machines": out}
+
+
 def cmd_info(cfg, store, args) -> dict:
     terrain = Terrain.from_config(cfg)
-    rig = SensorRig(cfg, terrain)
+    kit = machines.get(cfg)
+    rig = kit.sensor_rig(cfg, terrain)
     vol = rig.daily_volume()
     groups: dict[str, int] = {}
     for c in rig.channels:
@@ -79,11 +98,14 @@ def cmd_info(cfg, store, args) -> dict:
 
     print(f"\n  {cfg.get('project.name')}  v{cfg.get('project.version')}")
     print(f"  config     {cfg.path}  (hash {cfg.hash()})")
+    print(f"  machine    {cfg.machine_kind}  {cfg.machine_path}")
     print(f"  workspace  {store.root}")
     print(f"  site       {cfg.get('site.name_en')} / {cfg.get('site.crs')} "
           f"{cfg.get('site.extent_m.x')}×{cfg.get('site.extent_m.y')}m")
-    print(f"  machine    {cfg.get('machine.id')}  {cfg.get('machine.mass_t')}t  "
-          f"max reach {sum([cfg.get('machine.links_m.swing_to_boom_x'), cfg.get('machine.links_m.boom'), cfg.get('machine.links_m.arm'), cfg.get('machine.links_m.bucket')]):.1f}m")
+    for line in kit.info_lines(cfg):
+        print(f"  {line}")
+    print(f"  task       {cfg.get('plan.task')}  "
+          f"({', '.join(u.get('key', '') for u in kit.use_cases) or 'n/a'})")
     print(f"  edge       {cfg.get('edge.device')} / ROS 2 {cfg.get('edge.ros_distro')} "
           f"/ {len(cfg.get('edge.nodes', []))} nodes")
     print(f"  sync       {cfg.get('sync.timebase')}, resample {cfg.get('sync.resample_hz')}Hz, "
@@ -284,7 +306,7 @@ def cmd_serve(cfg, store, args) -> dict:
     host = args.host or cfg.get("server.host", "127.0.0.1")
     port = int(args.port or cfg.get("server.port", 8800))
     print(f"\n  web view  http://{host}:{port}")
-    print(f"  theme {cfg.get('ui.theme')} / lang {cfg.get('ui.lang')} / "
+    print(f"  machine {cfg.machine_kind} / theme {cfg.get('ui.theme')} / lang {cfg.get('ui.lang')} / "
           f"modes {', '.join(cfg.get('ui.modes', []))}")
     print("  press Ctrl+C to stop\n")
     if args.play:
@@ -300,12 +322,15 @@ def build_parser() -> argparse.ArgumentParser:
         prog="earthloop", description="EarthLoop: closed-loop training and validation simulator for earthwork machines",
         formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
     p.add_argument("--config", help="config file path (default ./config.json)")
+    p.add_argument("--machine", default=None, metavar="KIND",
+                   help="machine kind, merges machines/<KIND>.json (default: machine.kind in config)")
     p.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",
                    help="temporary config override")
     p.add_argument("--json", action="store_true", help="print the result as JSON")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("info", help="config, channel and data volume summary")
+    sub.add_parser("machines", help="list machine kinds and their use cases")
 
     a = sub.add_parser("acquire", help="field acquisition (virtual generator)")
     a.add_argument("--episodes", type=int, default=2)
@@ -371,7 +396,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 HANDLERS = {
-    "info": cmd_info, "acquire": cmd_acquire, "compress": cmd_compress,
+    "info": cmd_info, "machines": cmd_machines, "acquire": cmd_acquire, "compress": cmd_compress,
     "transfer": cmd_transfer, "dataset": cmd_dataset, "train": cmd_train,
     "dagger": cmd_dagger, "validate": cmd_validate,
     "deploy": cmd_deploy, "rollback": cmd_rollback,
@@ -383,7 +408,7 @@ HANDLERS = {
 
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
-    cfg = Config.load(args.config, args.set)
+    cfg = Config.load(args.config, args.set, machine=args.machine)
     store = Store(cfg.workspace())
     # fill defaults that the pipeline subcommand expects
     for attr, default in (("seconds", None), ("episodes", 2), ("epochs", None),

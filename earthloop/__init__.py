@@ -5,4 +5,4 @@ pipeline reviewed with HD Hyundai: sensor acquisition, compression, 1-minute
 bundle uplink, transformer training, model deployment to site, and autorun.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.3.0"

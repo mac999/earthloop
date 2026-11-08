@@ -1,0 +1,548 @@
+{
+  "_comment": "Dozer: 20 t crawler with a lift/tilt blade working a strip plan (cut and carry, spread fill, backfill). Merged on top of config.json.",
+  "project": {
+    "workspace": "./runs/dozer"
+  },
+  "machine": {
+    "kind": "dozer",
+    "label": {
+      "ko": "도저",
+      "en": "Dozer"
+    },
+    "use_cases": [
+      {
+        "key": "cut_carry",
+        "ko": "절토 후 밀어 운반 (스트립 끝 사토)",
+        "en": "Cut the strip down to grade and push the material off the far end",
+        "objective": {
+          "direction": "cut",
+          "metric": "rmse_m",
+          "tolerance": 0.05,
+          "horizon_s": 3.0,
+          "advantage_beta": 1.0
+        },
+        "done": {
+          "_comment": "Strip at grade with no overcut; the cut material is pushed out of the strip.",
+          "conformance_min": 0.9,
+          "overcut_cells_max": 10,
+          "spilled_max_m3": 1.0
+        },
+        "pattern": {
+          "_comment": "Back-track slot dozing, lanes one after the other, push downhill when the strip slopes, carry at 70% blade fill.",
+          "lane_order": "sequential",
+          "prefer_downhill": true,
+          "load_full_ratio": 0.75,
+          "carry_clearance_m": 0.02
+        }
+      },
+      {
+        "key": "spread_fill",
+        "ko": "성토 살포·고르기 (후방 더미에서)",
+        "en": "Spread a stockpile over the strip up to the fill grade",
+        "objective": {
+          "direction": "fill",
+          "metric": "rmse_m",
+          "tolerance": 0.05,
+          "horizon_s": 3.0,
+          "advantage_beta": 1.0
+        },
+        "done": {
+          "_comment": "Fill grade reached within tolerance, no overfill above the design surface.",
+          "conformance_min": 0.9,
+          "overcut_cells_max": 10,
+          "spilled_max_m3": 2.0
+        },
+        "pattern": {
+          "_comment": "Layered spreading from the stockpile, lanes one after the other.",
+          "lane_order": "sequential",
+          "prefer_downhill": false,
+          "load_full_ratio": 0.75,
+          "carry_clearance_m": 0.02
+        }
+      },
+      {
+        "key": "backfill",
+        "ko": "트렌치 되메우기 (측면 윈드로)",
+        "en": "Backfill a trench from the windrow behind it",
+        "objective": {
+          "direction": "fill",
+          "metric": "rmse_m",
+          "tolerance": 0.05,
+          "horizon_s": 3.0,
+          "advantage_beta": 1.0
+        },
+        "done": {
+          "_comment": "Trench filled back to the original ground within tolerance.",
+          "conformance_min": 0.9,
+          "overcut_cells_max": 10,
+          "spilled_max_m3": 2.0
+        },
+        "pattern": {
+          "_comment": "Fill the trench from the windrow, centre lane first so the walls are supported.",
+          "lane_order": "centre_out",
+          "prefer_downhill": false,
+          "load_full_ratio": 0.75,
+          "carry_clearance_m": 0.02
+        }
+      }
+    ],
+    "id": "DZR-20T-001",
+    "model": "generic 20t crawler dozer, 6-way blade",
+    "mass_t": 20.0,
+    "blade": {
+      "width_m": 3.4,
+      "height_m": 1.1,
+      "offset_m": 2.6,
+      "capacity_m3": 3.2,
+      "lift_range_m": [
+        -0.6,
+        1.0
+      ],
+      "tilt_range_deg": [
+        -10.0,
+        10.0
+      ],
+      "lift_rate_m_s": 0.35,
+      "tilt_rate_deg_s": 8.0,
+      "max_bite_m": 0.3,
+      "rake_deg": 55.0
+    },
+    "track": {
+      "length_m": 3.2,
+      "gauge_m": 2.0,
+      "max_speed_m_s": 2.2,
+      "reverse_speed_m_s": 2.6,
+      "yaw_rate_deg_s": 25.0,
+      "accel_m_s2": 1.2
+    },
+    "drawbar_kn": 230.0,
+    "_use_cases": "Each use case declares what the learning loop optimizes (objective: residual direction, metric, tolerance, label horizon and advantage weighting), when the job counts as done (done), and any validation gate overrides (gates). The kit code only implements the physics and the teacher. 'pattern' declares how the teacher works the job (lane order, downhill preference, blade fill, pass stages) so the demonstrated practice is a config choice too.",
+    "engine": {
+      "_comment": "Fuel: (drawbar or hydraulic power + idle) x specific fuel consumption. Reported as litres and l/m3 in the completion metrics.",
+      "rated_kw": 150.0,
+      "idle_kw": 14.0,
+      "sfc_l_per_kwh": 0.22,
+      "pump_flow_l_min": 120.0,
+      "drivetrain_efficiency": 0.8
+    }
+  },
+  "sensors": {
+    "imu": [
+      {
+        "id": "imu_body",
+        "link": "body",
+        "rate_hz": 200,
+        "noise_deg": 0.05,
+        "bias_drift_deg_min": 0.2
+      },
+      {
+        "id": "imu_blade",
+        "link": "blade",
+        "rate_hz": 200,
+        "noise_deg": 0.08,
+        "bias_drift_deg_min": 0.3
+      }
+    ],
+    "cylinder": [
+      {
+        "id": "cyl_lift",
+        "rate_hz": 100,
+        "unit": "m",
+        "noise": 0.004
+      },
+      {
+        "id": "cyl_tilt",
+        "rate_hz": 100,
+        "unit": "deg",
+        "noise": 0.15
+      }
+    ],
+    "encoder": [
+      {
+        "id": "enc_track_left",
+        "rate_hz": 100,
+        "noise_pct": 1.0
+      },
+      {
+        "id": "enc_track_right",
+        "rate_hz": 100,
+        "noise_pct": 1.0
+      }
+    ],
+    "lidar": [
+      {
+        "id": "lidar_left",
+        "mount": "cab_roof_left",
+        "rate_hz": 10,
+        "channels": 32,
+        "points_per_frame": 39700,
+        "range_m": 60.0,
+        "range_noise_m": 0.02
+      },
+      {
+        "id": "lidar_right",
+        "mount": "cab_roof_right",
+        "rate_hz": 10,
+        "channels": 32,
+        "points_per_frame": 39700,
+        "range_m": 60.0,
+        "range_noise_m": 0.02
+      }
+    ],
+    "gnss": [
+      {
+        "id": "gnss_front",
+        "mount": "cab_roof_front",
+        "rate_hz": 10,
+        "mode": "RTK_FIX",
+        "sigma_h_m": 0.012,
+        "sigma_v_m": 0.02
+      },
+      {
+        "id": "gnss_rear",
+        "mount": "cab_roof_rear",
+        "rate_hz": 10,
+        "mode": "RTK_FIX",
+        "sigma_h_m": 0.012,
+        "sigma_v_m": 0.02
+      }
+    ],
+    "hydraulic": [
+      {
+        "id": "p_lift_head",
+        "rate_hz": 100,
+        "range_bar": 350,
+        "noise_bar": 1.2
+      },
+      {
+        "id": "p_lift_rod",
+        "rate_hz": 100,
+        "range_bar": 350,
+        "noise_bar": 1.2
+      },
+      {
+        "id": "p_tilt",
+        "rate_hz": 100,
+        "range_bar": 350,
+        "noise_bar": 1.5
+      },
+      {
+        "id": "p_pump",
+        "rate_hz": 100,
+        "range_bar": 380,
+        "noise_bar": 2.0
+      }
+    ],
+    "hydraulic_labels": {
+      "p_lift_head": {
+        "ko": "승강 헤드압",
+        "en": "Lift head"
+      },
+      "p_lift_rod": {
+        "ko": "승강 로드압",
+        "en": "Lift rod"
+      },
+      "p_tilt": {
+        "ko": "틸트압",
+        "en": "Tilt"
+      },
+      "p_pump": {
+        "ko": "펌프 토출압",
+        "en": "Pump"
+      }
+    },
+    "can": {
+      "id": "can_j1939",
+      "bitrate_kbps": 500,
+      "rate_hz": 100,
+      "channels": [
+        "joy_left_x",
+        "joy_left_y",
+        "joy_right_x",
+        "joy_right_y",
+        "engine_rpm",
+        "pilot_pressure"
+      ],
+      "labels": {
+        "joy_left_x": {
+          "ko": "좌 조이스틱 X (조향)",
+          "en": "Left joystick X (steer)"
+        },
+        "joy_left_y": {
+          "ko": "좌 조이스틱 Y (전후진)",
+          "en": "Left joystick Y (travel)"
+        },
+        "joy_right_x": {
+          "ko": "우 조이스틱 X (블레이드 틸트)",
+          "en": "Right joystick X (blade tilt)"
+        },
+        "joy_right_y": {
+          "ko": "우 조이스틱 Y (블레이드 승강)",
+          "en": "Right joystick Y (blade lift)"
+        },
+        "engine_rpm": {
+          "ko": "엔진 회전수",
+          "en": "Engine RPM"
+        },
+        "pilot_pressure": {
+          "ko": "파일럿 압력",
+          "en": "Pilot pressure"
+        }
+      },
+      "note": "Path by which joystick commands become label (action) data"
+    }
+  },
+  "calibration": {
+    "frames": [
+      "map",
+      "base_link",
+      "blade",
+      "lidar_left",
+      "lidar_right",
+      "gnss_front",
+      "gnss_rear"
+    ],
+    "gnss_baseline_m": 2.0,
+    "gnss_lever_arm_m": {
+      "x": -0.3,
+      "y": 0.0,
+      "z": 3.1
+    },
+    "heading_from_dual_antenna": true,
+    "heading_sigma_deg": 0.2,
+    "lidar_extrinsic_rpy_deg": {
+      "lidar_left": [
+        0.0,
+        22.0,
+        18.0
+      ],
+      "lidar_right": [
+        0.0,
+        22.0,
+        -18.0
+      ]
+    },
+    "blade_edge_offset_m": {
+      "x": 0.0,
+      "z": 0.0
+    },
+    "procedure": "Cylinder stroke to blade edge height from 3 static poses on a surveyed slab; GNSS lever arm from the total station"
+  },
+  "slam": {
+    "lidar_geometry": {
+      "left": {
+        "mount_xyz": [
+          0.4,
+          0.7,
+          3.1
+        ],
+        "yaw_deg": 18.0,
+        "pitch_deg": -22.0,
+        "fov_h_deg": 112.0,
+        "fov_v_deg": 42.0
+      },
+      "right": {
+        "mount_xyz": [
+          0.4,
+          -0.7,
+          3.1
+        ],
+        "yaw_deg": -18.0,
+        "pitch_deg": -22.0,
+        "fov_h_deg": 112.0,
+        "fov_v_deg": 42.0
+      }
+    },
+    "residual": {
+      "_comment": "Lane tokens: n_angular = lanes across the strip, n_radial = cells along it. margin_a_deg is metres across for strips.",
+      "n_radial": 12,
+      "n_angular": 7,
+      "clip_m": 1.5,
+      "tolerance_m": 0.05,
+      "margin_r_m": 1.0,
+      "margin_a_deg": 0.5
+    },
+    "scan_radius_m": 14.0
+  },
+  "dataset": {
+    "window_s": 8.0,
+    "stride_s": 0.4,
+    "obs_channels": [
+      "speed",
+      "yaw_rate",
+      "pitch_deg",
+      "slip",
+      "blade_lift_m",
+      "blade_tilt_deg",
+      "lift_rate",
+      "tilt_rate",
+      "edge_z_rel_ground",
+      "edge_z_rel_plan",
+      "lateral_m",
+      "heading_err_deg",
+      "along_ratio",
+      "p_lift_head",
+      "p_lift_rod",
+      "p_tilt",
+      "p_pump",
+      "push_resistance_kn",
+      "blade_load_m3",
+      "slam.residual_rmse_m"
+    ],
+    "act_channels": [
+      "joy_left_x",
+      "joy_left_y",
+      "joy_right_x",
+      "joy_right_y"
+    ],
+    "_comment_obs": "Only values the machine can know: lane geometry from RTK and the plan, blade edge from cylinder stroke and pitch, load and resistance from hydraulic pressures, residual from the SLAM map.",
+    "_comment_window": "One push cycle (reverse, approach, push, dump) takes 20-40 s; the 8 s window with 16-step token stride covers the phase the machine is in."
+  },
+  "plan": {
+    "_comment": "Rectangular strip in site coordinates. u runs along heading_deg (push direction), v across.",
+    "task": "cut_carry",
+    "center_x": 0.0,
+    "center_y": 0.0,
+    "heading_deg": 0.0,
+    "length_m": 16.0,
+    "width_m": 8.0,
+    "depth_m": 0.3,
+    "fill_m": 0.3,
+    "lift_thickness_m": 0.1,
+    "lane_width_m": 3.0,
+    "spoil_length_m": 5.0,
+    "source_length_m": 8.0,
+    "source_surplus": 1.6,
+    "trench_width_m": 4.0,
+    "trench_depth_m": 0.8
+  },
+  "simulation": {
+    "operator": {
+      "style": "skilled",
+      "noise": 0.05,
+      "reaction_lag_s": 0.2,
+      "perturb_probability": 0.03,
+      "perturb_scale": 0.3,
+      "perturb_duration_s": 0.4,
+      "load_full_m3": 2.4,
+      "load_full_jitter": 0.2,
+      "push_speed": 0.5,
+      "carry_speed": 0.6
+    },
+    "scenario": {
+      "_comment": "Scenario diversification for acquisition: --set simulation.scenario.randomize=true",
+      "randomize": false,
+      "tasks": [
+        "cut_carry",
+        "spread_fill",
+        "backfill"
+      ],
+      "lift_choices_m": [
+        0.08,
+        0.1,
+        0.15
+      ],
+      "lifts_range": [
+        2,
+        4
+      ],
+      "max_offset_m": 0.6,
+      "length_range_m": [
+        12.0,
+        20.0
+      ],
+      "cohesion_range_kpa": [
+        6.0,
+        25.0
+      ],
+      "density_range": [
+        1650.0,
+        2000.0
+      ],
+      "heterogeneity_range": [
+        0.1,
+        0.4
+      ],
+      "mid_job_probability": 0.5,
+      "materials": [
+        "sand",
+        "silt",
+        "mixed",
+        "clay",
+        "gravel"
+      ],
+      "_comment_materials": "Acquisition picks one material preset per episode (strength jittered +-20%). Remove the key to fall back to the plain parameter ranges."
+    },
+    "episode_length_s": 150
+  },
+  "deploy": {
+    "target": "edge://DZR-20T-001/models",
+    "default_model": "dz_v2_dag1",
+    "_default_model": "Initial model when none is active: dz_v2_dag1, rank 1 in runs/dozer/models/strategies.json (BC + one DAgger round, FEE resistance, random materials and tasks)",
+    "hybrid_return": true,
+    "_comment_hybrid": "The planner drives the reverse-and-align leg (known geometry, no resistance); the learned policy pushes, spreads and dumps.",
+    "stall_recovery": true,
+    "stall_window_s": 25.0,
+    "stall_min_progress_m3": 0.05
+  },
+  "validate": {
+    "rollout_episodes": 3,
+    "rollout_seconds": 150
+  },
+  "train": {
+    "strategy": "dagger",
+    "_strategy": "Presets ranked by tools/strategies_table.py (runs/<kind>/models/strategies.json).",
+    "strategies": {
+      "bc": {
+        "label": "행동복제",
+        "label_en": "BC",
+        "dataset": "dz_v2_bc",
+        "desc": "교사 시연 모방 (DAgger 없음)",
+        "desc_en": "Imitate teacher demos (no DAgger)",
+        "ref_model": "dz_v2_bc",
+        "set": {}
+      },
+      "dagger": {
+        "label": "행동복제 + DAgger",
+        "label_en": "BC + DAgger",
+        "dataset": "dz_v2_dag1",
+        "desc": "학생 주행 상태를 교사가 재라벨한 데이터 추가",
+        "desc_en": "Adds teacher relabels of states the student visits",
+        "ref_model": "dz_v2_dag1",
+        "set": {
+          "train.init_from": "dz_v2_bc",
+          "train.lr": 0.0005
+        }
+      },
+      "div_finetune": {
+        "label": "DAgger 2라운드 미세조정",
+        "label_en": "BC + 2 DAgger rounds, fine-tuned",
+        "dataset": "dz_v2_dag2",
+        "desc": "DAgger 1라운드 모델에서 2라운드 재라벨 데이터로 미세조정 (재료·과업 무작위)",
+        "desc_en": "Fine-tune the round-1 model on round-2 relabels (random material and task)",
+        "ref_model": "dz_v2_dag2",
+        "set": {
+          "train.init_from": "dz_v2_dag1",
+          "train.lr": 0.0005
+        }
+      }
+    },
+    "mirror": {
+      "_comment": "Left/right mirror: lateral offset, heading error and yaw rate flip sign, as does the steering command.",
+      "flip_obs": [
+        "lateral_m",
+        "heading_err_deg",
+        "yaw_rate"
+      ],
+      "flip_act": [
+        0
+      ]
+    }
+  },
+  "autorun": {
+    "safety": {
+      "geofence_margin_m": 3.0,
+      "geofence_dwell_s": 0.3
+    }
+  }
+}

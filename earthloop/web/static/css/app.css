@@ -118,6 +118,8 @@ button, input, select { font: inherit; color: inherit; }
 .topright { margin-left: auto; display: flex; align-items: center; gap: 14px; }
 .transport { display: flex; align-items: center; gap: 6px; }
 .speed { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--fg-dim); }
+.speed.machine select { min-width: 96px; }
+.mode-overlay select { width: 100%; max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
 .speed select {
   background: var(--bg-1); border: 1px solid var(--line); border-radius: 4px;
   padding: 3px 5px; font-size: 11px;

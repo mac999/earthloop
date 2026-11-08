@@ -1,0 +1,122 @@
+[
+ {
+  "kind": "teacher",
+  "name": "Teacher",
+  "strategy": "Rule-based reactive operator (uses true terrain); reference",
+  "std": {
+   "red": 22.8,
+   "min": 21.9,
+   "conf": 24.7,
+   "completion": 63.7,
+   "fuel_l_per_m3": 0.039,
+   "pct_teacher": 100.0
+  },
+  "div": {
+   "red": 16.9,
+   "min": 12.8,
+   "conf": 30.7,
+   "completion": 54.6,
+   "fuel_l_per_m3": 0.086,
+   "pct_teacher": 100.0
+  },
+  "hard": {
+   "red": 15.3,
+   "min": 11.7,
+   "conf": 27.0,
+   "completion": 65.0,
+   "fuel_l_per_m3": 0.105,
+   "pct_teacher": 100.0
+  },
+  "avg_pct": 100.0
+ },
+ {
+  "kind": "rl_v2_dag2",
+  "name": "rl_v2_dag2",
+  "strategy": "div_finetune",
+  "std": {
+   "red": 7.0,
+   "min": 5.0,
+   "conf": 2.6,
+   "completion": 51.4,
+   "fuel_l_per_m3": 0.119,
+   "pct_teacher": 30.5
+  },
+  "div": {
+   "red": 5.8,
+   "min": 4.9,
+   "conf": 22.1,
+   "completion": 62.3,
+   "fuel_l_per_m3": 0.21,
+   "pct_teacher": 34.3
+  },
+  "hard": {
+   "red": 5.8,
+   "min": 4.2,
+   "conf": 20.3,
+   "completion": 61.3,
+   "fuel_l_per_m3": 0.246,
+   "pct_teacher": 37.9
+  },
+  "avg_pct": 34.2
+ },
+ {
+  "kind": "rl_v2_bc",
+  "name": "rl_v2_bc",
+  "strategy": "bc",
+  "std": {
+   "red": 3.3,
+   "min": 2.4,
+   "conf": 0.6,
+   "completion": 50.3,
+   "fuel_l_per_m3": 0.242,
+   "pct_teacher": 14.4
+  },
+  "div": {
+   "red": 4.8,
+   "min": 2.5,
+   "conf": 20.9,
+   "completion": 61.6,
+   "fuel_l_per_m3": 0.253,
+   "pct_teacher": 28.1
+  },
+  "hard": {
+   "red": 3.2,
+   "min": 1.8,
+   "conf": 21.1,
+   "completion": 61.7,
+   "fuel_l_per_m3": 0.623,
+   "pct_teacher": 20.9
+  },
+  "avg_pct": 21.1
+ },
+ {
+  "kind": "rl_v2_dag1",
+  "name": "rl_v2_dag1",
+  "strategy": "dagger",
+  "std": {
+   "red": 2.3,
+   "min": 1.6,
+   "conf": 0.0,
+   "completion": 50.0,
+   "fuel_l_per_m3": 0.412,
+   "pct_teacher": 9.9
+  },
+  "div": {
+   "red": 2.1,
+   "min": 0.8,
+   "conf": 20.4,
+   "completion": 61.3,
+   "fuel_l_per_m3": 0.599,
+   "pct_teacher": 12.6
+  },
+  "hard": {
+   "red": 3.0,
+   "min": 2.1,
+   "conf": 20.2,
+   "completion": 61.2,
+   "fuel_l_per_m3": 0.402,
+   "pct_teacher": 19.8
+  },
+  "avg_pct": 14.1
+ }
+]

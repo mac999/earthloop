@@ -14,13 +14,10 @@ from collections import deque
 
 import numpy as np
 
-from .kinematics import LinkGeometry, forward_kinematics
-from .loading import LoadingPlanner, StallRecovery
+from . import machines
+from .config import Config
 from .policy import PolicyRunner
 from .pipeline import acquire, autorun, compress, dataset, deploy, train, transfer, validate
-from .pipeline.acquire import _inject_derived
-from .plan import CutPlan
-from .sensors import SensorRig
 from .scene import Scene
 from .store import Store
 
@@ -30,6 +27,7 @@ MODES = ("monitor", "plan", "train", "deploy", "autorun")
 class Engine:
     def __init__(self, cfg):
         self.cfg = cfg
+        self.kit = machines.get(cfg)
         self.store = Store(cfg.workspace())
         self.lock = threading.RLock()
         self._stop = threading.Event()
@@ -64,6 +62,48 @@ class Engine:
 
         self.reset(hard=True)
 
+    # --- machine selection
+    def switch_machine(self, kind: str, overrides: list[str] | None = None) -> str:
+        """Reload the config for another machine kind and rebuild the scene."""
+        cfg = Config.load(self.cfg.path, overrides or [], machine=kind)
+        with self.lock:
+            was = self.playing
+            self.playing = False
+            self.cfg = cfg
+            self.kit = machines.get(cfg)
+            self.store = Store(cfg.workspace())
+            self.policy = None
+            self.policy_meta = None
+            self.mode = cfg.get("ui.default_mode", "monitor")
+            self.logs.clear()
+            self.rate = float(cfg.get("sync.resample_hz", 50))
+            self.dt = 1.0 / self.rate
+        self.reset(hard=True)
+        self.log("info", "ui", f"Machine switched: {kind} (workspace {self.store.root})")
+        if was:
+            self.start()
+        return kind
+
+    def set_task(self, task: str) -> str:
+        """Change the use case; the ground and plan are rebuilt for it."""
+        keys = {u.get("key") for u in self.kit.use_cases}
+        if keys and task not in keys:
+            raise ValueError(task)
+        with self.lock:
+            was = self.playing
+            self.playing = False
+            self.cfg.set("plan.task", task)
+        self.reset(hard=True)
+        self.log("info", "plan", f"Task changed: {task}")
+        if was:
+            self.start()
+        return task
+
+    def machine_info(self) -> dict:
+        return {"kind": self.kit.kind, "label": self.kit.label, "id": self.cfg.get("machine.id"),
+                "use_cases": self.kit.use_cases, "task": getattr(self.plan, "task", None),
+                "kinds": machines.kinds(), "n_act": self.kit.n_act}
+
     # --- logging
     def log(self, level: str, stage: str, message: str, **fields) -> dict:
         rec = {"ts": time.time(), "level": level, "stage": stage, "message": message}
@@ -86,15 +126,13 @@ class Engine:
             self.sim = sc.sim
             self.slam = sc.slam
             self.operator = sc.operator
-            self.rig = SensorRig(self.cfg, self.terrain, self.rng)
-            self.geo = LinkGeometry.from_config(self.cfg)
-            self.safety = autorun.SafetyMonitor(self.cfg, self.plan, self.truck)
+            self.kit = sc.kit
+            self.rig = self.kit.sensor_rig(self.cfg, self.terrain, self.rng)
+            self.safety = autorun.SafetyMonitor(
+                self.cfg, self.plan, self.truck, adapter=self.kit.safety(self.cfg, self.plan, self.truck))
             self.switch = autorun.ControlSwitch(self.cfg)
-            self.loader = (LoadingPlanner(self.cfg, self.truck, self.geo)
-                           if self.cfg.get("deploy.hybrid_loading", True) else None)
-            self.stall = (StallRecovery(self.cfg, self.plan, self.geo)
-                          if self.cfg.get("deploy.stall_recovery", True) else None)
-            self.control_leg = "dig"
+            self.hybrid = self.kit.hybrid(self.cfg, self.plan, self.truck, self.sim)
+            self.control_leg = "learn"
             self.sim_t = 0.0
             self.frame = 0
             self.last_obs: dict = {}
@@ -105,7 +143,7 @@ class Engine:
             self.obj_slam = self.slam.objective_slam()
             self.obj_truth = self.slam.objective_truth()
             self.dres_pred = 0.0
-            self._prev_action = np.zeros(4)
+            self._prev_action = self.kit.zeros()
             self._resist_prev = 0.0
             if self.policy is not None:
                 self.policy.reset()
@@ -171,13 +209,13 @@ class Engine:
             target_z = tgt[2] if tgt else None
 
             manual_cmd = self.operator.act(self.dt)
-            model_cmd = np.zeros(4)
+            model_cmd = self.kit.zeros()
 
             if self.mode == "autorun" and self.policy is not None:
                 model_cmd = self._policy_action(target_z)
                 if self.switch.mode != autorun.AUTONOMOUS:
                     self.switch.request(autorun.AUTONOMOUS, self.sim_t)
-                cmd = self.switch.mix(np.zeros(4), model_cmd, self.dt)
+                cmd = self.switch.mix(self.kit.zeros(), model_cmd, self.dt)
                 self.safety.heartbeat(self.sim_t)
                 self.safety.check(self.sim.state, self.sim_t,
                                   link_ok=self.link_ok, deadman=self.deadman)
@@ -191,15 +229,13 @@ class Engine:
 
             state = self.sim.step(cmd, self.dt, target_z)
             obs = self.rig.sample(state, cmd, self.sim_t, target_z)
-            obs["est.soil_resistance"] = state.soil_resistance_kn
-            obs["est.bucket_fill"] = state.bucket_fill_m3
 
-            if self.slam.step(self.sim_t, self.dt, state.joints.swing) is not None:
+            if self.slam.step(self.sim_t, self.dt, state.sensor_heading_deg, state.body_xy) is not None:
                 self.residual = self.slam.residual()
                 self.obj_slam = self.slam.objective_slam()
                 self.obj_truth = self.slam.objective_truth()
             obs["_resist_prev"] = self._resist_prev
-            _inject_derived(obs, state, self.plan, self.slam, self.obj_slam,
+            self.kit.derive(obs, state, self.plan, self.slam, self.obj_slam,
                             self._prev_action, soil_density=self.sim.soil_density,
                             truck=self.truck)
             self._resist_prev = obs.pop("_resist_prev", 0.0)
@@ -222,7 +258,7 @@ class Engine:
     def _policy_action(self, target_z) -> np.ndarray:
         o = self.sim.observation(target_z)
         o["_resist_prev"] = self._resist_prev
-        _inject_derived(o, self.sim.state, self.plan, self.slam, self.obj_slam,
+        self.kit.derive(o, self.sim.state, self.plan, self.slam, self.obj_slam,
                         self._prev_action, soil_density=self.sim.soil_density,
                         truck=self.truck)
         o.pop("_resist_prev", None)
@@ -232,26 +268,18 @@ class Engine:
         lat = self.policy.latency()
         if lat["mean"] is not None:
             self.inference_ms.append(self.policy.latency_ms[-1])
-        # The planner drives the truck-loading leg (deploy.hybrid_loading)
-        st = self.sim.state
-        if self.loader is not None and self.loader.should_drive(
-                st.bucket_fill_m3, st.tip_world):
-            self.control_leg = self.loader.phase
-            return self.loader.act(st.joints, st.tip_world, st.bucket_fill_m3)
-        tgt = self.plan.next_target(self.terrain)
-        if self.stall is not None and tgt is not None and self.stall.update(
-                self.sim_t, st.dug_volume_m3, st.bucket_fill_m3, st.tip_world, tgt):
-            if self.control_leg != "stall":
-                self.log("warn", "autorun",
-                         f"Stall detected: planner returning to dig point "
-                         f"(count {self.stall.count})")
-            self.control_leg = "stall"
-            g = self.slam.map.elevation_at(
-                float(tgt[0]), float(tgt[1]),
-                default=float(self.terrain.elevation_at(float(tgt[0]), float(tgt[1]))))
-            return self.stall.act(st.joints, st.tip_world, float(g), tgt,
-                                  cut_depth=self.plan.lift_thickness_m)
-        self.control_leg = "dig"
+        # The planner drives the geometric legs (e.g. truck loading, stall recovery)
+        if self.hybrid is not None:
+            tgt = self.plan.next_target(self.terrain)
+            over = self.hybrid.drive(self.sim.state, self.sim_t, tgt, self.slam, self.terrain)
+            if over is not None:
+                if self.hybrid.leg == "stall" and self.control_leg != "stall":
+                    self.log("warn", "autorun",
+                             f"Stall detected: planner returning to the work point "
+                             f"(count {self.hybrid.stall_count})")
+                self.control_leg = self.hybrid.leg
+                return over
+            self.control_leg = self.hybrid.leg
         return act
 
     def _load_active_policy(self) -> bool:
@@ -286,11 +314,7 @@ class Engine:
             self.residual = self.slam.residual()
             self.obj_slam = self.slam.objective_slam()
             self.obj_truth = self.slam.objective_truth()
-        self.log("info", "plan",
-                 f"Earthwork plan updated: center {self.plan.sector_center_deg:.0f}°, "
-                 f"span {self.plan.sector_span_deg:.0f}°, radius {self.plan.radius_inner_m:.1f}~"
-                 f"{self.plan.radius_outer_m:.1f}m, depth {self.plan.depth_below_surface_m:.2f}m "
-                 f"({self.plan.lift_count} lifts)")
+        self.log("info", "plan", "Earthwork plan updated: " + self.plan.log_line())
         return self.plan.to_dict()
 
     def set_safety(self, estop: bool | None = None, deadman: bool | None = None,
@@ -323,16 +347,7 @@ class Engine:
 
     # --- snapshots
     def pose(self) -> dict:
-        js = self.sim.state.joints
-        fk = forward_kinematics(self.geo, js)
-        return {
-            "swing_deg": round(js.swing, 3), "boom_deg": round(js.boom, 3),
-            "arm_deg": round(js.arm, 3), "bucket_deg": round(js.bucket, 3),
-            "pivot": [round(float(v), 3) for v in fk["pivot"]],
-            "boom_tip": [round(float(v), 3) for v in fk["boom_tip"]],
-            "arm_tip": [round(float(v), 3) for v in fk["arm_tip"]],
-            "tip": [round(float(v), 3) for v in fk["tip"]],
-        }
+        return self.kit.pose_payload(self.sim)
 
     def channels(self, lang: str = "ko") -> list[dict]:
         out = []
@@ -355,21 +370,14 @@ class Engine:
                 "mode": self.mode,
                 "source": "virtual",
                 "pose": self.pose(),
-                "machine": {
-                    "bucket_fill_m3": round(st.bucket_fill_m3, 4),
-                    "soil_resistance_kn": round(st.soil_resistance_kn, 2),
-                    "engine_rpm": round(st.engine_rpm, 1),
-                    "pilot_pressure_bar": round(st.pilot_pressure_bar, 2),
-                    "dug_volume_m3": round(st.dug_volume_m3, 3),
-                    "pressures": {k: round(v, 2) for k, v in (st.pressures_bar or {}).items()},
-                    "cmd": [round(float(v), 4) for v in st.cmd],
-                    "rates": [round(float(v), 3) for v in st.rates],
-                },
+                "machine": self.kit.telemetry(self.sim) | {"kind": self.kit.kind},
                 "operator": self.operator.info(),
                 "plan": self.plan.to_dict() | {
                     "progress": round(self.plan.progress(self.terrain), 4),
                     "planned_m3": round(self.plan.planned_volume(self.terrain), 2),
                     "remaining_m3": round(self.plan.remaining_volume(self.terrain), 2),
+                    "completion": self.plan.completion(
+                        self.obj_truth | self.kit.task_metrics(self.sim, self.truck)),
                 },
                 "control": {
                     "mode": self.switch.mode,
@@ -379,7 +387,7 @@ class Engine:
                     "inference_ms_p99": round(float(np.percentile(lat, 99)), 3) if lat else None,
                     "budget_ms": float(self.cfg.get("edge.inference_budget_ms", 10.0)),
                     "policy": (self.policy_meta or {}).get("dataset") if self.policy else None,
-                    "hybrid": self.loader is not None,
+                    "hybrid": self.hybrid is not None and self.hybrid.enabled,
                     "leg": self.control_leg,
                 },
                 "surface": {
@@ -395,26 +403,30 @@ class Engine:
                     "spilled_m3": round(self.sim.spilled_m3, 3),
                     "loaded_total_m3": round(
                         self.truck.trucks_filled * self.truck.capacity_m3
-                        + self.truck.load_m3, 3)},
+                        + self.truck.load_m3, 3)} if self.truck is not None else None,
                 "scene": self.scene.describe(),
                 "safety": self.safety_snapshot(),
                 "job": self.job,
                 "volume": self.rig.daily_volume(),
                 "deploy": deploy.status(self.store),
                 "strategy": {"current": self.cfg.get("train.strategy")},
+                "machine_info": self.machine_info(),
             }
             if include_terrain:
                 lod = float(self.cfg.get("ui.viewport.terrain_lod_m", 0.5))
                 snap["terrain"] = self.terrain.heightmap_payload(lod)
                 snap["plan_mesh"] = self.plan.mesh_payload(self.terrain)
-                snap["slam_map"] = self.slam.map.payload(lod)
+                pay = self.slam.map.payload
+                snap["slam_map"] = pay(lod, self.terrain) if "terrain" in pay.__code__.co_varnames else pay(lod)
                 snap["residual_grid"] = self._residual_payload()
             return snap
 
     def _residual_payload(self) -> dict:
         """Polar residual grid over the plan sector, used as the 3D heatmap layer."""
         f = self.slam.field
-        X, Y = f._grid(self.plan)
+        X, Y = f.grid(self.plan)
+        base = getattr(self.plan, "column_base", None)
+        TZ = base(self.terrain, X, Y) if base else self.plan.target_grid(self.terrain, X, Y)
         r = self.residual
         cells = []
         for a in range(f.n_a):
@@ -422,12 +434,11 @@ class Engine:
                 if r["inplan"][a, b] <= 0:
                     continue
                 cells.append([round(float(X[a, b]), 2), round(float(Y[a, b]), 2),
-                              round(float(self.terrain.original_at(float(X[a, b]), float(Y[a, b]))
-                                          - self.plan.depth_below_surface_m), 3),
+                              round(float(TZ[a, b]), 3),
                               round(float(r["residual"][a, b]), 3),
                               round(float(r["confidence"][a, b]), 2)])
         return {"n_a": f.n_a, "n_r": f.n_r, "tolerance_m": f.tolerance_m,
-                "cells": cells}
+                "direction": int(getattr(self.plan, "direction", 1) or 1), "cells": cells}
 
     def recent_logs(self, after_ts: float = 0.0) -> list[dict]:
         with self.lock:

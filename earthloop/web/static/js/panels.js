@@ -5,14 +5,17 @@ export const GROUP_KEY = {
   imu: 'ch.group.imu', rotary: 'ch.group.rotary', lidar: 'ch.group.lidar',
   gnss: 'ch.group.gnss', hydraulic: 'ch.group.hydraulic',
   can: 'ch.group.can', derived: 'ch.group.derived', slam: 'ch.group.slam',
-  truck: 'ch.group.truck',
+  truck: 'ch.group.truck', cylinder: 'ch.group.cylinder', encoder: 'ch.group.encoder',
+  drum: 'ch.group.drum',
 };
 const GROUP_COLOR = {
   imu: 'var(--s1)', rotary: 'var(--s5)', lidar: 'var(--s3)',
   gnss: 'var(--s4)', hydraulic: 'var(--s6)', can: 'var(--s2)',
   derived: 'var(--accent)', slam: 'var(--ok)', truck: 'var(--s6)',
+  cylinder: 'var(--s5)', encoder: 'var(--s5)', drum: 'var(--s1)',
 };
-const ORDER = ['slam', 'truck', 'can', 'derived', 'imu', 'rotary', 'hydraulic', 'gnss', 'lidar'];
+const ORDER = ['slam', 'truck', 'can', 'derived', 'imu', 'rotary', 'cylinder', 'encoder', 'drum',
+               'hydraulic', 'gnss', 'lidar'];
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -225,8 +228,8 @@ function inspModel(name, assets) {
 
 function inspScene(hit, state) {
   if (!hit) return inspOverview(state, null);
-  const titles = { terrain: 'Terrain cloud', plan: 'Plan sector',
-                   machine: 'Excavator' };
+  const titles = { terrain: 'Terrain cloud', plan: 'Plan region',
+                   machine: pick(state?.machine_info?.label, 'Machine') };
   const p = hit.point || [];
   let extra = [];
   if (hit.kind === 'plan' && state?.plan) {
@@ -242,15 +245,8 @@ function inspScene(hit, state) {
       ['remaining', `${fmt(pl.remaining_m3, 1)} m³`, true],
       [t('auto.progress'), `${fmt((pl.progress || 0) * 100, 1)} %`, true],
     ];
-  } else if (hit.kind === 'machine' && state?.pose) {
-    const q = state.pose;
-    extra = [
-      ['swing', `${fmt(q.swing_deg, 2)}°`, true], ['boom', `${fmt(q.boom_deg, 2)}°`, true],
-      ['arm', `${fmt(q.arm_deg, 2)}°`, true], ['bucket', `${fmt(q.bucket_deg, 2)}°`, true],
-      ['tip', fmt(q.tip, 2), true],
-      ['bucket fill', `${fmt(state.machine.bucket_fill_m3, 3)} m³`, true],
-      ['resistance', `${fmt(state.machine.soil_resistance_kn, 1)} kN`, true],
-    ];
+  } else if (hit.kind === 'machine' && state?.machine) {
+    extra = (state.machine.hud || []).map(([k, v]) => [k, v, true]);
   }
   return `
     <div class="insp-sec">
@@ -273,7 +269,7 @@ function inspOverview(state, config) {
   return `
     <div class="insp-sec">
       <p class="insp-title">${esc(cfg.site?.[lang() === 'ko' ? 'name_ko' : 'name_en'] || 'site')}</p>
-      <p class="insp-sub">${esc(cfg.machine?.id || '')} · ${esc(cfg.edge?.device || '')}</p>
+      <p class="insp-sub">${esc(pick(state.machine_info?.label, ''))} ${esc(cfg.machine?.id || '')} · ${esc(cfg.edge?.device || '')}</p>
     </div>
     <div class="insp-sec"><h4>${esc(t('sim.source'))}</h4>
       ${kv([
@@ -311,14 +307,11 @@ function inspOverview(state, config) {
         ['link', s.link_ok ? t('link.online') : t('link.offline')],
       ])}
     </div>
-    <div class="insp-sec"><h4>machine</h4>
-      ${kv([
-        ['bucket fill', `${fmt(state.machine?.bucket_fill_m3, 3)} m³`, true],
-        ['resistance', `${fmt(state.machine?.soil_resistance_kn, 1)} kN`, true],
-        ['pump', `${fmt(state.machine?.pressures?.p_pump, 1)} bar`, true],
+    <div class="insp-sec"><h4>${esc(pick(state.machine_info?.label, 'machine'))}</h4>
+      ${kv((state.machine?.hud || []).map(([k, v]) => [k, v, true]).concat([
         ['engine', `${fmt(state.machine?.engine_rpm, 0)} rpm`, true],
-        ['dug total', `${fmt(state.machine?.dug_volume_m3, 2)} m³`, true],
-      ])}
+        ['worked total', `${fmt(state.machine?.dug_volume_m3, 2)} m³`, true],
+      ]))}
     </div>`;
 }
 

@@ -1,0 +1,23 @@
+{
+  "_comment": "Soil material preset. Mohr-Coulomb strength (cohesion, friction), unit weight from density, soil-tool adhesion and friction for the FEE resistance model, Proctor data for compaction, heterogeneity and boulders for the hardness field. simulation.soil.material selects it; any key can be overridden in simulation.soil.",
+  "name": "sand",
+  "label": {
+    "ko": "모래",
+    "en": "Sand"
+  },
+  "profile": "sand",
+  "cohesion_kpa": 1.0,
+  "friction_deg": 34.0,
+  "density_kg_m3": 1700,
+  "adhesion_kpa": 0.2,
+  "soil_tool_friction_deg": 22.0,
+  "heterogeneity": 0.1,
+  "boulder_probability": 0.0,
+  "proctor": {
+    "max_dry_density_kg_m3": 1850,
+    "optimum_moisture_pct": 10.0,
+    "moisture_pct": 8.0,
+    "moisture_sigma_pct": 5.0
+  },
+  "stiffness_mpa": 45.0
+}

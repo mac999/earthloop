@@ -18,6 +18,7 @@ import time
 import numpy as np
 
 from ..model import advantage_weights
+from ..plan import objective_spec
 from .transfer import read_center_bundles
 
 
@@ -71,7 +72,8 @@ def _load_source(store):
 
 def build(cfg, store, name: str | None = None, progress=None) -> dict:
     dcfg = cfg.section("dataset")
-    ocfg = dcfg.get("objective", {})
+    # Objective declared by the use case (machines/<kind>.json), defaults from dataset.objective
+    ocfg = objective_spec(cfg, str(cfg.get("plan.task", "")))
     pack = _load_source(store)
     if pack is None:
         store.event("error", "dataset", "No data. Run acquire first.")
@@ -89,7 +91,23 @@ def build(cfg, store, name: str | None = None, progress=None) -> dict:
     obj = pack["obj_slam"] if use_slam else pack["obj_truth"]
     if obj is None:
         obj = pack["obj_truth"] if pack["obj_truth"] is not None else pack["obj_slam"]
-    rmse_series = obj[:, obj_keys.index("rmse_m")].astype(np.float64)
+    metric = str(ocfg.get("metric", "rmse_m"))
+    if metric not in obj_keys:
+        store.event("error", "dataset", f"Objective metric {metric!r} is not in the recorded objective ({obj_keys}).")
+        return {"windows": 0}
+    # The label is the metric's drop over the horizon; metrics that grow with progress
+    # (conformance) are negated so 'reduction' keeps its meaning.
+    sign = -1.0 if metric in ("conformance", "coverage") else 1.0
+    rmse_series = sign * obj[:, obj_keys.index(metric)].astype(np.float64)
+    # Use-case cost (objective.cost): fuel and working time spent over the horizon count
+    # against the reduction, in metric units per litre / per second.
+    cost = ocfg.get("cost", {}) or {}
+    fuel_w = float(cost.get("fuel_weight", 0.0))
+    time_w = float(cost.get("time_weight", 0.0))
+    if fuel_w and "fuel_l" in obj_keys:
+        rmse_series = rmse_series + fuel_w * obj[:, obj_keys.index("fuel_l")]
+    if time_w and "work_s" in obj_keys:
+        rmse_series = rmse_series + time_w * obj[:, obj_keys.index("work_s")]
 
     obs_ids = resolve_channels(dcfg.get("obs_channels", []), channels)
     act_ids = resolve_channels(dcfg.get("act_channels", []), channels)
@@ -261,6 +279,9 @@ def build(cfg, store, name: str | None = None, progress=None) -> dict:
         "obs_channels": obs_ids, "act_channels": act_ids,
         "rate_hz": rate, "horizon_s": round(H / rate, 2),
         "residual_source": "slam" if use_slam else "truth",
+        "objective_metric": metric,
+        "cost_weights": {"fuel": fuel_w, "time": time_w},
+        "task": cfg.get("plan.task"),
         "dres_scale_m": round(dr_sd, 5),
         "dres_mean_m": round(float(Dr.mean()), 5),
         "dres_max_m": round(float(Dr.max()), 5),

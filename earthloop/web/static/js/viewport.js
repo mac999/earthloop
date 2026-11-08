@@ -7,6 +7,7 @@ const C = {
   grid1: 0x1d2630, grid2: 0x161d26,
   lowZ: new THREE.Color(0x56697d), highZ: new THREE.Color(0xc2d2e2),
   cut: new THREE.Color(0xd09a52),
+  fill: new THREE.Color(0x9a6a3a),     // material placed above the original ground (heaps, windrows, spread)
   // Excavator: construction-yellow body, black undercarriage, steel bucket
   track: 0x26292c, cab: 0xd9a21f, boom: 0xd29a1c, arm: 0xc8911a, bucket: 0x50555b,
   cwt: 0x3a3e43, cabin: 0x2f3b45, imu: 0x45b3c4,
@@ -25,7 +26,7 @@ export class Viewport {
     this.canvas = canvas;
     this.opts = Object.assign(
       { pointSize: 0.085, showGrid: true, showPoints: true, showPlan: true,
-        showMachine: true, showTruck: true, showResidual: true, showSlam: false },
+        showMachine: true, showTruck: true, showResidual: true, showSlam: false, follow: false },
       opts);
     this.onPick = opts.onPick || (() => {});
 
@@ -52,7 +53,8 @@ export class Viewport {
 
     this._lights();
     this._grid();
-    this._machine();
+    this.machineKind = null;
+    this.machine = null;
     this._truck();
     this._planGroup();
     this._residualGroup();
@@ -98,8 +100,25 @@ export class Viewport {
     this.scene.add(ax);
   }
 
-  _machine() {
+  // ───────────────────────────────────────────────── machine models (one per kind)
+  _buildMachine(kind) {
+    if (this.machine) {
+      this.scene.remove(this.machine);
+      this.machine.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); });
+    }
+    this.machineKind = kind;
     const g = new THREE.Group();
+    g.userData.kind = 'machine';
+    if (kind === 'excavator') this._buildExcavator(g);
+    else if (kind === 'dozer') this._buildDozer(g);
+    else if (kind === 'roller') this._buildRoller(g);
+    else this._buildVehicle(g, { len: 4, wid: 2.4, hgt: 1.6, color: C.cab });
+    this.machine = g;
+    this.machine.visible = this.opts.showMachine;
+    this.scene.add(g);
+  }
+
+  _buildExcavator(g) {
     const mat = (c) => new THREE.MeshStandardMaterial(
       { color: c, roughness: 0.78, metalness: 0.12, flatShading: true });
 
@@ -145,9 +164,75 @@ export class Viewport {
         new THREE.MeshStandardMaterial({ color: C.imu, roughness: 0.5 }));
       g.add(m); return m;
     });
+  }
 
-    this.machine = g;
-    this.scene.add(g);
+  // Tracked/wheeled vehicle body shared by the dozer and the roller. Local frame:
+  // +x forward, z up from the ground contact. Parts are positioned in setPose.
+  _buildVehicle(g, { len, wid, hgt, color, tracks = true }) {
+    const mat = (c, r = 0.8) => new THREE.MeshStandardMaterial(
+      { color: c, roughness: r, metalness: 0.12, flatShading: true });
+    this.vehicle = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(len * 0.72, wid * 0.8, hgt * 0.55), mat(color));
+    body.position.set(-len * 0.05, 0, hgt * 0.65);
+    this.vehicle.add(body);
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(len * 0.3, wid * 0.6, hgt * 0.55), mat(C.cabin));
+    cabin.position.set(-len * 0.12, 0, hgt * 1.2);
+    this.vehicle.add(cabin);
+    const sensorMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e0, roughness: 0.4 });
+    const lidarGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.18, 14);
+    lidarGeo.rotateX(Math.PI / 2);
+    for (const y of [wid * 0.28, -wid * 0.28]) {
+      const m = new THREE.Mesh(lidarGeo, sensorMat); m.position.set(0, y, hgt * 1.5); this.vehicle.add(m);
+    }
+    if (tracks) {
+      for (const y of [wid / 2 + 0.2, -wid / 2 - 0.2]) {
+        const tr = new THREE.Mesh(new THREE.BoxGeometry(len, 0.5, 0.7), mat(C.track, 0.95));
+        tr.position.set(0, y, 0.35);
+        this.vehicle.add(tr);
+      }
+    }
+    g.add(this.vehicle);
+  }
+
+  _buildDozer(g) {
+    this._buildVehicle(g, { len: 4.4, wid: 2.3, hgt: 1.6, color: C.cab });
+    const mat = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7, metalness: 0.2, flatShading: true });
+    // Blade: a curved plate approximated by a box, hinged on push arms ahead of the tracks
+    this.blade = new THREE.Group();
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1, 1), mat(0x8a93a0));   // steel blade, distinct from the tracks
+    plate.position.set(0.09, 0, 0.5);
+    this.blade.add(plate);
+    this.bladePlate = plate;
+    for (const y of [0.9, -0.9]) {
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.14, 0.14), mat(C.arm));
+      arm.position.set(-1.0, y, 0.55);
+      this.blade.add(arm);
+    }
+    // Material carried in front of the blade: a half-ellipsoid whose size follows the blade load
+    this.bladePile = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2),
+      new THREE.MeshStandardMaterial({ color: C.soil, roughness: 0.95, flatShading: true }));
+    this.bladePile.rotation.x = Math.PI / 2;        // flat side down
+    this.bladePile.visible = false;
+    this.blade.add(this.bladePile);
+    this.vehicle.add(this.blade);
+  }
+
+  _buildRoller(g) {
+    this._buildVehicle(g, { len: 3.4, wid: 2.0, hgt: 1.5, color: C.cab, tracks: false });
+    const mat = (c, r = 0.6) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: 0.25, flatShading: true });
+    // Front smooth drum, rear rubber tyres
+    // Cylinder axis = local Y = the vehicle's lateral axis, so the drum lies across the machine
+    const drumGeo = new THREE.CylinderGeometry(0.75, 0.75, 1, 24);
+    this.drum = new THREE.Mesh(drumGeo, mat(C.bucket, 0.35));
+    this.vehicle.add(this.drum);
+    // Yoke over the drum and the rear tyres
+    this.drumFrame = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1, 0.25), mat(C.arm));
+    this.vehicle.add(this.drumFrame);
+    this.rollerTyres = [1, -1].map((s) => {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 0.5, 16), mat(C.truckTire, 0.95));
+      m.position.set(-1.3, s * 0.75, 0.65);
+      this.vehicle.add(m); return m;
+    });
   }
 
   _seg(radius, color) {
@@ -283,6 +368,8 @@ export class Viewport {
     if (!payload || !payload.cells) return;
     const cells = payload.cells;
     const tol = payload.tolerance_m ?? 0.05;
+    // Sign of the residual that means work left: +1 cutting, -1 filling / compacting
+    const sgn = payload.direction || 1;
     const n = cells.length;
     if (!this.resMesh || this.resMesh.count !== n) {
       if (this.resMesh) { this.residualGroup.remove(this.resMesh); this.resMesh.dispose(); }
@@ -301,13 +388,14 @@ export class Viewport {
     for (const q of cells) maxAbs = Math.max(maxAbs, Math.abs(q[3]));
     cells.forEach((q, i) => {
       const [x, y, zPlan, resid, conf] = q;
+      const work = sgn * resid;                          // > 0: material left to cut / fill / compact
       const h = Math.max(Math.abs(resid), 0.012);
-      const z = resid >= 0 ? zPlan : zPlan + resid;     // overcut goes below the plan surface
+      const z = resid >= 0 ? zPlan : zPlan + resid;     // the column spans surface <-> plan
       m.makeScale(w, w, h); m.setPosition(x, y, z);
       this.resMesh.setMatrixAt(i, m);
-      if (resid < -tol) c.copy(C.resOver);
-      else if (Math.abs(resid) <= tol) c.copy(C.resOk);
-      else c.copy(C.resOk).lerp(C.resHi, Math.min(1, resid / maxAbs));
+      if (work < -tol) c.copy(C.resOver);               // overcut / overfill / over-compacted
+      else if (Math.abs(work) <= tol) c.copy(C.resOk);
+      else c.copy(C.resOk).lerp(C.resHi, Math.min(1, work / maxAbs));
       c.multiplyScalar(0.45 + 0.55 * Math.max(0.15, conf));   // dim when confidence is low
       this.resMesh.setColorAt(i, c);
     });
@@ -375,6 +463,7 @@ export class Viewport {
         c.copy(C.lowZ).lerp(C.highZ, tnorm);
         const dug = (z0[idx] - zz);
         if (dug > 0.02) c.lerp(C.cut, Math.min(1, dug / 0.6) * 0.8);
+        else if (dug < -0.02) c.lerp(C.fill, Math.min(1, -dug / 0.6) * 0.9);
         col[k] = c.r; col[k + 1] = c.g; col[k + 2] = c.b;
         k += 3;
       }
@@ -468,16 +557,32 @@ export class Viewport {
   // ───────────────────────────────────────────────── machine pose
   setPose(pose, opInfo) {
     if (!pose) return;
-    const sw = (pose.swing_deg || 0) * Math.PI / 180;
-    this.upper.rotation.z = sw;
+    if (pose.kind !== this.machineKind) this._buildMachine(pose.kind);
     const P = (a) => new THREE.Vector3(a[0], a[1], a[2]);
-    const pivot = P(pose.pivot), bt = P(pose.boom_tip), at = P(pose.arm_tip), tp = P(pose.tip);
-    this._place(this.boomM, pivot, bt);
-    this._place(this.armM, bt, at);
-    this._place(this.bucketM, at, tp);
-    this.imuMarks[0].position.copy(pivot.clone().lerp(bt, 0.55));
-    this.imuMarks[1].position.copy(bt.clone().lerp(at, 0.5));
-    this.imuMarks[2].position.copy(at.clone().lerp(tp, 0.45));
+    // Follow camera: keep the orbit target on the machine body (travelling machines leave the origin)
+    const b = pose.body || { x: 0, y: 0, z: 0 };
+    const bodyPos = new THREE.Vector3(b.x || 0, b.y || 0, (b.z || 0) + 1.0);
+    if (this.opts.follow) {
+      const d = bodyPos.clone().sub(this.controls.target);
+      this.camera.position.add(d);
+      this.controls.target.copy(bodyPos);
+    }
+    this.lastBody = bodyPos;
+    let tp;
+    if (pose.kind === 'excavator') {
+      const sw = (pose.swing_deg || 0) * Math.PI / 180;
+      this.upper.rotation.z = sw;
+      const pivot = P(pose.pivot), bt = P(pose.boom_tip), at = P(pose.arm_tip);
+      tp = P(pose.tip);
+      this._place(this.boomM, pivot, bt);
+      this._place(this.armM, bt, at);
+      this._place(this.bucketM, at, tp);
+      this.imuMarks[0].position.copy(pivot.clone().lerp(bt, 0.55));
+      this.imuMarks[1].position.copy(bt.clone().lerp(at, 0.5));
+      this.imuMarks[2].position.copy(at.clone().lerp(tp, 0.45));
+    } else {
+      tp = this._poseVehicle(pose);
+    }
     this.machine.visible = this.opts.showMachine;
 
     this.trailPts.push(tp.clone());
@@ -494,6 +599,46 @@ export class Viewport {
     } else {
       this.targetMark.visible = false;
     }
+  }
+
+  // Vehicle pose: body {x, y, z, heading_deg, pitch_deg} plus tool-specific parts.
+  _poseVehicle(pose) {
+    const b = pose.body || {};
+    this.vehicle.position.set(b.x || 0, b.y || 0, b.z || 0);
+    this.vehicle.rotation.set(0, -(b.pitch_deg || 0) * Math.PI / 180, (b.heading_deg || 0) * Math.PI / 180, 'ZYX');
+    if (pose.kind === 'dozer' && this.blade) {
+      const bl = pose.blade || {};
+      const W = bl.width_m || 3.4, H = bl.height_m || 1.0;
+      this.bladePlate.scale.set(1, W, H);
+      this.blade.position.set(bl.offset_m || 2.6, 0, bl.lift_m || 0);
+      this.blade.rotation.set((bl.tilt_deg || 0) * Math.PI / 180, 0, 0);
+      const load = bl.load_m3 || 0;
+      if (load > 0.05) {
+        // volume of a half-ellipsoid = (2/3) pi a b c; keep the width at the blade, grow length and height
+        const a = W * 0.45, bc = Math.sqrt(load / ((2 / 3) * Math.PI * a) / 0.6);
+        this.bladePile.visible = true;
+        this.bladePile.scale.set(bc, a, bc * 0.6);
+        this.bladePile.position.set(0.18 + bc * 0.55, 0, 0);
+      } else {
+        this.bladePile.visible = false;
+      }
+    }
+    if (pose.kind === 'roller' && this.drum) {
+      const d = pose.drum || {};
+      const W = d.width_m || 2.1, R = d.radius_m || 0.75;
+      this.drum.scale.set(R / 0.75, W, R / 0.75);
+      this.drum.position.set(d.offset_m || 1.3, 0, R);
+      this.drum.rotation.y = -(d.angle_deg || 0) * Math.PI / 180;   // rolls as it travels
+      this.drumFrame.scale.set(1, W + 0.3, 1);
+      this.drumFrame.position.set(d.offset_m || 1.3, 0, R + 0.35);
+    }
+    const tool = pose.tool || [b.x || 0, b.y || 0, b.z || 0];
+    return new THREE.Vector3(tool[0], tool[1], tool[2]);
+  }
+
+  clearTrail() {
+    this.trailPts = [];
+    this.trail.geometry.setDrawRange(0, 0);
   }
 
   _place(mesh, a, b) {
@@ -515,7 +660,7 @@ export class Viewport {
     if (this.planGroup.visible) targets.push(...this.planGroup.children);
     if (this.residualGroup?.visible && this.resMesh) targets.push(this.resMesh);
     if (this.slamPoints?.visible) targets.push(this.slamPoints);
-    if (this.machine.visible) targets.push(this.machine);
+    if (this.machine?.visible) targets.push(this.machine);
     const hits = this.raycaster.intersectObjects(targets, true);
     if (!hits.length) { this.onPick(null); return; }
     const h = hits[0];
@@ -534,13 +679,18 @@ export class Viewport {
     if (key === 'showGrid') { this.grid.visible = value; this.axes.visible = value; }
     if (key === 'showPoints' && this.points) this.points.visible = value;
     if (key === 'showPlan') { this.planGroup.visible = value; this.targetMark.visible = value; }
-    if (key === 'showMachine') this.machine.visible = value;
+    if (key === 'showMachine' && this.machine) this.machine.visible = value;
     if (key === 'showTruck' && this.truckGroup) {
       this.truckGroup.visible = value && !!this.truckMeta;
     }
     if (key === 'showResidual' && this.residualGroup) this.residualGroup.visible = value;
     if (key === 'showSlam' && this.slamPoints) this.slamPoints.visible = value;
     if (key === 'pointSize' && this.points) this.points.material.size = value;
+    if (key === 'follow' && value && this.lastBody) {
+      const d = this.lastBody.clone().sub(this.controls.target);
+      this.camera.position.add(d);
+      this.controls.target.copy(this.lastBody);
+    }
   }
 
   resetCamera() {

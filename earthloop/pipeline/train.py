@@ -16,6 +16,7 @@ import numpy as np
 
 from ..model import (Adam, SurfacePolicy, SurfaceSpec, bin_centers,
                      cross_entropy, huber, mse, to_bins)
+from ..plan import objective_spec
 from . import dataset as ds_mod
 
 
@@ -25,7 +26,7 @@ def run(cfg, store, dataset_name: str | None = None, epochs: int | None = None,
     ds = ds_mod.load(store, dataset_name)
     mcfg = cfg.section("model")
     tcfg = cfg.section("train")
-    lam = float(cfg.get("dataset.objective.aux_loss_weight", 0.4))
+    lam = float(objective_spec(cfg, str(cfg.get("plan.task", ""))).get("aux_loss_weight", 0.4))
 
     spec = SurfaceSpec(
         n_obs=ds["xp_train"].shape[-1],
@@ -98,11 +99,12 @@ def run(cfg, store, dataset_name: str | None = None, epochs: int | None = None,
     # of each batch: negate swing channels and the swing command, and reverse the
     # bearing order of surface tokens.
     mirror = bool(tcfg.get("mirror_aug", False))
-    flip_obs = [i for i, c in enumerate(ds["obs_channels"])
-                if c in ("est.swing_rel_deg", "swing_rel_deg", "est.swing_rate",
-                         "swing_rate", "truck.bearing_rel_deg")]
+    mcfg_mirror = tcfg.get("mirror", {}) or {}
+    flip_names = set(mcfg_mirror.get("flip_obs", []))
+    flip_names |= {f"est.{n}" for n in list(flip_names)}
+    flip_obs = [i for i, c in enumerate(ds["obs_channels"]) if c in flip_names]
     p_mean = np.asarray(ds["p_mean"], np.float32); p_std = np.asarray(ds["p_std"], np.float32)
-    flip_act = [0]                                   # joy_left_x = swing command
+    flip_act = list(mcfg_mirror.get("flip_act", []))   # e.g. the swing or steering command
     in_noise = float(tcfg.get("input_noise_sigma", 0.0))
 
     def _mirror(xp_b, xs_b, ya_b_bins):

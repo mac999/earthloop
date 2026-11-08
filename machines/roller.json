@@ -1,0 +1,502 @@
+{
+  "_comment": "Roller: 12 t single-drum vibratory soil compactor working a strip plan to a target compaction. The objective map is the drum CMV map (intelligent compaction). Merged on top of config.json.",
+  "project": {
+    "workspace": "./runs/roller"
+  },
+  "machine": {
+    "kind": "roller",
+    "label": {
+      "ko": "롤러",
+      "en": "Roller"
+    },
+    "use_cases": [
+      {
+        "key": "compact_static",
+        "ko": "정적 다짐 (드럼 자중)",
+        "en": "Static compaction with the drum weight",
+        "objective": {
+          "direction": "compact",
+          "metric": "rmse_m",
+          "tolerance": 0.03,
+          "horizon_s": 4.0,
+          "advantage_beta": 1.0
+        },
+        "done": {
+          "_comment": "Compaction within tolerance of the target over the strip, no over-compaction.",
+          "conformance_min": 0.9,
+          "overcut_cells_max": 10
+        },
+        "gates": {
+          "surface_rmse_reduction_min": 0.02
+        },
+        "pattern": {
+          "_comment": "Static passes only, up to 8 per lane before moving on (the plan brings the roller back to lanes still below target).",
+          "lane_order": "sequential",
+          "lane_done_share": 0.9,
+          "stages": [
+            {
+              "mode": "static",
+              "passes": 99
+            }
+          ],
+          "max_passes_per_lane": 8
+        }
+      },
+      {
+        "key": "compact_vibratory",
+        "ko": "진동 다짐",
+        "en": "Vibratory compaction",
+        "objective": {
+          "direction": "compact",
+          "metric": "rmse_m",
+          "tolerance": 0.03,
+          "horizon_s": 4.0,
+          "advantage_beta": 1.0
+        },
+        "done": {
+          "_comment": "As static, reached in fewer passes; vibration on already dense cells over-compacts them.",
+          "conformance_min": 0.9,
+          "overcut_cells_max": 10
+        },
+        "gates": {
+          "surface_rmse_reduction_min": 0.03
+        },
+        "pattern": {
+          "_comment": "One static breakdown pass, high-amplitude vibratory passes, a low-amplitude pass, static finish; vibration off where the drum is within the cutoff of target.",
+          "lane_order": "sequential",
+          "lane_done_share": 0.9,
+          "vibration_off_below_deficit": 0.02,
+          "stages": [
+            {
+              "mode": "static",
+              "passes": 1
+            },
+            {
+              "mode": "vibratory",
+              "amplitude": 1.0,
+              "passes": 3
+            },
+            {
+              "mode": "vibratory",
+              "amplitude": 0.5,
+              "passes": 2
+            },
+            {
+              "mode": "static",
+              "passes": 99
+            }
+          ],
+          "max_passes_per_lane": 7
+        }
+      }
+    ],
+    "id": "RLR-12T-001",
+    "model": "generic 12t single smooth drum vibratory roller",
+    "mass_t": 12.0,
+    "drum": {
+      "width_m": 2.1,
+      "radius_m": 0.75,
+      "offset_m": 1.3,
+      "vibration_hz": 30.0,
+      "amplitude_lag_s": 0.6
+    },
+    "track": {
+      "length_m": 3.0,
+      "gauge_m": 1.9,
+      "max_speed_m_s": 2.5,
+      "reverse_speed_m_s": 2.5,
+      "yaw_rate_deg_s": 20.0,
+      "accel_m_s2": 0.9
+    },
+    "drawbar_kn": 90.0,
+    "_use_cases": "Each use case declares what the learning loop optimizes (objective: residual direction, metric, tolerance, label horizon and advantage weighting), when the job counts as done (done), and any validation gate overrides (gates). The kit code only implements the physics and the teacher. 'pattern' declares how the teacher works the job (lane order, downhill preference, blade fill, pass stages) so the demonstrated practice is a config choice too.",
+    "engine": {
+      "_comment": "Fuel: (drawbar or hydraulic power + idle) x specific fuel consumption. Reported as litres and l/m3 in the completion metrics.",
+      "rated_kw": 75.0,
+      "idle_kw": 8.0,
+      "sfc_l_per_kwh": 0.22,
+      "pump_flow_l_min": 90.0,
+      "drivetrain_efficiency": 0.8
+    }
+  },
+  "sensors": {
+    "imu": [
+      {
+        "id": "imu_body",
+        "link": "body",
+        "rate_hz": 200,
+        "noise_deg": 0.05,
+        "bias_drift_deg_min": 0.2
+      }
+    ],
+    "drum": {
+      "id": "drum_accel",
+      "rate_hz": 100,
+      "note": "Drum accelerometer harmonics give the compaction meter value (CMV)"
+    },
+    "encoder": [
+      {
+        "id": "enc_drive",
+        "rate_hz": 100,
+        "noise_pct": 1.0
+      }
+    ],
+    "lidar": [
+      {
+        "id": "lidar_left",
+        "mount": "cab_roof_left",
+        "rate_hz": 10,
+        "channels": 32,
+        "points_per_frame": 39700,
+        "range_m": 60.0,
+        "range_noise_m": 0.02
+      },
+      {
+        "id": "lidar_right",
+        "mount": "cab_roof_right",
+        "rate_hz": 10,
+        "channels": 32,
+        "points_per_frame": 39700,
+        "range_m": 60.0,
+        "range_noise_m": 0.02
+      }
+    ],
+    "gnss": [
+      {
+        "id": "gnss_front",
+        "mount": "cab_roof_front",
+        "rate_hz": 10,
+        "mode": "RTK_FIX",
+        "sigma_h_m": 0.012,
+        "sigma_v_m": 0.02
+      },
+      {
+        "id": "gnss_rear",
+        "mount": "cab_roof_rear",
+        "rate_hz": 10,
+        "mode": "RTK_FIX",
+        "sigma_h_m": 0.012,
+        "sigma_v_m": 0.02
+      }
+    ],
+    "hydraulic": [
+      {
+        "id": "p_drive",
+        "rate_hz": 100,
+        "range_bar": 350,
+        "noise_bar": 1.2
+      },
+      {
+        "id": "p_vib",
+        "rate_hz": 100,
+        "range_bar": 350,
+        "noise_bar": 1.5
+      },
+      {
+        "id": "p_pump",
+        "rate_hz": 100,
+        "range_bar": 380,
+        "noise_bar": 2.0
+      }
+    ],
+    "hydraulic_labels": {
+      "p_drive": {
+        "ko": "주행 모터압",
+        "en": "Drive motor"
+      },
+      "p_vib": {
+        "ko": "진동 모터압",
+        "en": "Vibration motor"
+      },
+      "p_pump": {
+        "ko": "펌프 토출압",
+        "en": "Pump"
+      }
+    },
+    "can": {
+      "id": "can_j1939",
+      "bitrate_kbps": 500,
+      "rate_hz": 100,
+      "channels": [
+        "joy_left_x",
+        "joy_left_y",
+        "joy_right_x",
+        "engine_rpm",
+        "pilot_pressure"
+      ],
+      "labels": {
+        "joy_left_x": {
+          "ko": "좌 조이스틱 X (조향)",
+          "en": "Left joystick X (steer)"
+        },
+        "joy_left_y": {
+          "ko": "좌 조이스틱 Y (전후진)",
+          "en": "Left joystick Y (travel)"
+        },
+        "joy_right_x": {
+          "ko": "우 조이스틱 X (진동 진폭)",
+          "en": "Right joystick X (vibration amplitude)"
+        },
+        "engine_rpm": {
+          "ko": "엔진 회전수",
+          "en": "Engine RPM"
+        },
+        "pilot_pressure": {
+          "ko": "파일럿 압력",
+          "en": "Pilot pressure"
+        }
+      },
+      "note": "Three command axes: steering, travel and vibration amplitude (negative = off)"
+    }
+  },
+  "calibration": {
+    "frames": [
+      "map",
+      "base_link",
+      "drum",
+      "lidar_left",
+      "lidar_right",
+      "gnss_front",
+      "gnss_rear"
+    ],
+    "gnss_baseline_m": 1.8,
+    "gnss_lever_arm_m": {
+      "x": -0.6,
+      "y": 0.0,
+      "z": 2.9
+    },
+    "heading_from_dual_antenna": true,
+    "heading_sigma_deg": 0.2,
+    "lidar_extrinsic_rpy_deg": {
+      "lidar_left": [
+        0.0,
+        24.0,
+        20.0
+      ],
+      "lidar_right": [
+        0.0,
+        24.0,
+        -20.0
+      ]
+    },
+    "procedure": "CMV calibrated against nuclear density gauge readings on a test strip (3 passes x 5 points)"
+  },
+  "slam": {
+    "_comment": "The IC map replaces LiDAR SLAM as the objective map; LiDAR stays for the 3D view and obstacle detection.",
+    "ic_rate_hz": 10,
+    "lidar_geometry": {
+      "left": {
+        "mount_xyz": [
+          0.2,
+          0.6,
+          2.9
+        ],
+        "yaw_deg": 20.0,
+        "pitch_deg": -24.0,
+        "fov_h_deg": 112.0,
+        "fov_v_deg": 42.0
+      },
+      "right": {
+        "mount_xyz": [
+          0.2,
+          -0.6,
+          2.9
+        ],
+        "yaw_deg": -20.0,
+        "pitch_deg": -24.0,
+        "fov_h_deg": 112.0,
+        "fov_v_deg": 42.0
+      }
+    },
+    "residual": {
+      "_comment": "Lane tokens of compaction residual (measured - target). tolerance_m is in compaction units here.",
+      "n_radial": 12,
+      "n_angular": 7,
+      "clip_m": 1.0,
+      "tolerance_m": 0.03,
+      "margin_r_m": 1.0,
+      "margin_a_deg": 0.4
+    },
+    "map": {
+      "grid_m": 0.25,
+      "change_threshold_m": 0.5,
+      "change_alpha": 0.6,
+      "min_alpha": 0.15,
+      "confidence_decay_per_s": 0.0
+    }
+  },
+  "dataset": {
+    "window_s": 6.0,
+    "stride_s": 0.4,
+    "obs_channels": [
+      "speed",
+      "yaw_rate",
+      "pitch_deg",
+      "slip",
+      "vib_amp",
+      "vib_freq_hz",
+      "cmv",
+      "compaction_est",
+      "lateral_m",
+      "heading_err_deg",
+      "along_ratio",
+      "map_deficit_here",
+      "passes_here",
+      "p_drive",
+      "p_vib",
+      "p_pump",
+      "slam.residual_rmse_m"
+    ],
+    "act_channels": [
+      "joy_left_x",
+      "joy_left_y",
+      "joy_right_x"
+    ],
+    "_comment_obs": "Only values the machine can know: lane geometry from RTK and the plan, CMV from the drum accelerometer, the IC map under the drum, hydraulic pressures.",
+    "_comment_window": "A pass over a 16 m strip takes 10-20 s; a 6 s window with the token stride covers the approach to a lane end."
+  },
+  "plan": {
+    "_comment": "Rectangular strip; u along heading_deg, lanes across. The target is a relative compaction (1.0 = specification).",
+    "task": "compact_vibratory",
+    "center_x": 0.0,
+    "center_y": 0.0,
+    "heading_deg": 0.0,
+    "length_m": 16.0,
+    "width_m": 8.0,
+    "lane_width_m": 1.9,
+    "target_compaction": 0.98,
+    "passes": 6,
+    "layer_m": 0.3
+  },
+  "simulation": {
+    "soil": {
+      "initial_compaction": 0.7,
+      "initial_compaction_variation": 0.06
+    },
+    "compaction": {
+      "_comment": "Empirical saturation model: each pass closes a share of the gap to the cap; the share rises with vibration amplitude and with slower travel, and falls on hard (already stiff) soil.",
+      "gain_per_pass_static": 0.12,
+      "gain_per_pass_vibratory": 0.3,
+      "speed_ref_m_s": 1.0,
+      "cap": 1.12,
+      "settlement_m_per_unit": 0.08,
+      "cmv_noise": 2.0,
+      "cmv_noise_static": 6.0,
+      "cap_static": 1.0,
+      "use_proctor": true,
+      "cap_loss_per_moisture_deficit": 0.12,
+      "_comment_proctor": "With use_proctor the material's Proctor data (optimum moisture, moisture, sigma) scales the gain per pass and lowers the reachable density away from the optimum; CMV also depends on the material stiffness and the amplitude."
+    },
+    "operator": {
+      "style": "skilled",
+      "noise": 0.04,
+      "reaction_lag_s": 0.25,
+      "perturb_probability": 0.03,
+      "perturb_scale": 0.25,
+      "perturb_duration_s": 0.4,
+      "pass_speed": 0.45
+    },
+    "scenario": {
+      "randomize": false,
+      "tasks": [
+        "compact_static",
+        "compact_vibratory"
+      ],
+      "target_range": [
+        0.93,
+        1.0
+      ],
+      "length_range_m": [
+        12.0,
+        20.0
+      ],
+      "initial_compaction_range": [
+        0.6,
+        0.8
+      ],
+      "heterogeneity_range": [
+        0.1,
+        0.4
+      ],
+      "mid_job_probability": 0.5,
+      "materials": [
+        "sand",
+        "silt",
+        "mixed",
+        "clay",
+        "gravel"
+      ],
+      "_comment_materials": "Acquisition picks one material preset per episode (strength jittered +-20%). Remove the key to fall back to the plain parameter ranges."
+    },
+    "episode_length_s": 150
+  },
+  "deploy": {
+    "target": "edge://RLR-12T-001/models",
+    "default_model": "rl_v2_dag2",
+    "hybrid_return": true,
+    "_comment_hybrid": "The planner drives the lane change (known geometry); the learned policy controls speed, steering and vibration during the passes.",
+    "stall_recovery": true,
+    "stall_window_s": 25.0,
+    "stall_min_progress_m3": 0.2,
+    "_default_model": "Initial model when none is active: rl_v2_dag2 (behavior cloning + two DAgger rounds on random materials and tasks, FEE resistance)"
+  },
+  "validate": {
+    "rollout_episodes": 3,
+    "rollout_seconds": 150
+  },
+  "train": {
+    "strategy": "div_finetune",
+    "strategies": {
+      "bc": {
+        "label": "행동복제",
+        "label_en": "BC",
+        "dataset": "rl_v2_bc",
+        "desc": "교사 시연 모방 (DAgger 없음)",
+        "desc_en": "Imitate teacher demos (no DAgger)",
+        "ref_model": "rl_v2_bc",
+        "set": {}
+      },
+      "dagger": {
+        "label": "행동복제 + DAgger",
+        "label_en": "BC + DAgger",
+        "dataset": "rl_v2_dag1",
+        "desc": "학생 주행 상태를 교사가 재라벨한 데이터 추가",
+        "desc_en": "Adds teacher relabels of states the student visits",
+        "ref_model": "rl_v2_dag1",
+        "set": {
+          "train.init_from": "rl_v2_bc",
+          "train.lr": 0.0005
+        }
+      },
+      "div_finetune": {
+        "label": "DAgger 2라운드 미세조정",
+        "label_en": "BC + 2 DAgger rounds, fine-tuned",
+        "dataset": "rl_v2_dag2",
+        "desc": "DAgger 1라운드 모델에서 2라운드 재라벨 데이터로 미세조정 (재료·과업 무작위)",
+        "desc_en": "Fine-tune the round-1 model on round-2 relabels (random material and task)",
+        "ref_model": "rl_v2_dag2",
+        "set": {
+          "train.init_from": "rl_v2_dag1",
+          "train.lr": 0.0005
+        }
+      }
+    },
+    "mirror": {
+      "flip_obs": [
+        "lateral_m",
+        "heading_err_deg",
+        "yaw_rate"
+      ],
+      "flip_act": [
+        0
+      ]
+    },
+    "_strategy": "Presets ranked by tools/strategies_table.py (runs/<kind>/models/strategies.json)."
+  },
+  "autorun": {
+    "safety": {
+      "geofence_margin_m": 3.0,
+      "geofence_dwell_s": 0.3
+    }
+  }
+}

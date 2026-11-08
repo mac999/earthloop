@@ -18,11 +18,11 @@ import time
 
 import numpy as np
 
+from ..plan import gate_spec
 from ..policy import PolicyRunner
 from ..scene import Scene
 from . import dataset as ds_mod
 from . import train as train_mod
-from .acquire import _inject_derived
 
 
 def rollout(cfg, runner: PolicyRunner, episodes: int = 6,
@@ -34,22 +34,22 @@ def rollout(cfg, runner: PolicyRunner, episodes: int = 6,
 
     rmse0, rmse1, conf0, conf1 = [], [], [], []
     overcut, violations, gains = [], 0, []
-    loaded, spilled = [], []
+    loaded, spilled, completion, fuel = [], [], [], []
 
     for ep in range(episodes):
         sc = Scene.build(cfg, seed=seed + ep * 31, with_operator=False)
         terrain, plan, truck, sim, slam = sc.terrain, sc.plan, sc.truck, sc.sim, sc.slam
+        kit = sc.kit
         runner.reset()
-        loader = None
-        if cfg.get("deploy.hybrid_loading", True):
-            from ..loading import LoadingPlanner
-            loader = LoadingPlanner(cfg, truck, sim.geo)   # planner drives the loading phase
+        # The planner drives the geometric legs (e.g. truck loading); no stall recovery here
+        hybrid = kit.hybrid(cfg, plan, truck, sim, stall=False)
+        guard = kit.safety(cfg, plan, truck)
 
         t = 0.0
         res = slam.residual()
         o_start = slam.objective_truth()
         obj_s = slam.objective_slam()
-        prev_a = np.zeros(4)
+        prev_a = kit.zeros()
         carry = 0.0
 
         for i in range(int(seconds * rate)):
@@ -57,30 +57,26 @@ def rollout(cfg, runner: PolicyRunner, episodes: int = 6,
             target_z = tgt[2] if tgt else None
             obs = sim.observation(target_z)
             obs["_resist_prev"] = carry
-            _inject_derived(obs, sim.state, plan, slam, obj_s, prev_a,
-                            soil_density=sim.soil_density, truck=truck)
+            kit.derive(obs, sim.state, plan, slam, obj_s, prev_a,
+                       soil_density=sim.soil_density, truck=truck)
             carry = obs["_resist_prev"]
             runner.push(obs)
 
-            action = np.zeros(4) if i < warm else runner.act(res["tokens"])[0]
-            if loader is not None and i >= warm:
-                st = sim.state
-                if loader.should_drive(st.bucket_fill_m3, st.tip_world):
-                    action = loader.act(st.joints, st.tip_world, st.bucket_fill_m3)
+            action = kit.zeros() if i < warm else runner.act(res["tokens"])[0]
+            if hybrid is not None and i >= warm:
+                over = hybrid.drive(sim.state, t, tgt, slam, terrain)
+                if over is not None:
+                    action = over
             prev_a = action
             sim.step(action, dt, target_z)
 
-            if slam.step(t, dt, sim.state.joints.swing) is not None:
+            st = sim.state
+            if slam.step(t, dt, st.sensor_heading_deg, st.body_xy) is not None:
                 res = slam.residual()
                 obj_s = slam.objective_slam()
             t += dt
 
-            tip = sim.state.tip_world
-            r = float(np.hypot(tip[0], tip[1]))
-            if r > plan.radius_outer_m + 4.0 or r < 1.0:
-                violations += 1
-                break
-            if sim.state.soil_resistance_kn > 260.0:
+            if guard.violation(st) is not None:
                 violations += 1
                 break
 
@@ -89,8 +85,10 @@ def rollout(cfg, runner: PolicyRunner, episodes: int = 6,
         conf0.append(o_start["conformance"]); conf1.append(o_end["conformance"])
         overcut.append(o_end["overcut_cells"])
         gains.append((o_start["rmse_m"] - o_end["rmse_m"]) / max(o_start["rmse_m"], 1e-6))
-        loaded.append(truck.trucks_filled * truck.capacity_m3 + truck.load_m3)
-        spilled.append(sim.spilled_m3)
+        loaded.append(truck.trucks_filled * truck.capacity_m3 + truck.load_m3 if truck else 0.0)
+        spilled.append(getattr(sim, "spilled_m3", 0.0))
+        completion.append(kit.completion(sc)["score"])
+        fuel.append(float(sim.state.fuel_l))
 
     lat = runner.latency()
     return {
@@ -104,6 +102,8 @@ def rollout(cfg, runner: PolicyRunner, episodes: int = 6,
         "loaded_m3": float(np.mean(loaded)),
         "spilled_m3": float(np.mean(spilled)),
         "load_accuracy": float(np.mean(loaded) / max(np.mean(loaded) + np.mean(spilled), 1e-9)),
+        "task_completion": float(np.mean(completion)),
+        "fuel_l": float(np.mean(fuel)),
         "safety_violations": violations,
         "inference_ms_mean": lat["mean"] or 0.0,
         "inference_ms_p99": lat["p99"] or 0.0,
@@ -145,7 +145,7 @@ def run(cfg, store, model_name: str | None = None, episodes: int | None = None) 
     ro = rollout(cfg, runner, episodes=n_ep, seconds=secs,
                  seed=int(cfg.get("train.seed", 0)))
 
-    gates = cfg.section("validate.gates")
+    gates = gate_spec(cfg, str(cfg.get("plan.task", "")))
     checks = [
         ("val_mae", val_mae, float(gates.get("val_mae_max", 1e9)), "<=",
          "행동 MAE", "Action MAE"),
@@ -168,6 +168,9 @@ def run(cfg, store, model_name: str | None = None, episodes: int | None = None) 
         ("load_accuracy", ro["load_accuracy"],
          float(gates.get("load_accuracy_min", 0.0)), ">=",
          "상차 명중률", "Load accuracy"),
+        ("task_completion", ro["task_completion"],
+         float(gates.get("task_completion_min", 0.0)), ">=",
+         "과업 달성률", "Task completion"),
         ("inference_p99_ms", ro["inference_ms_p99"],
          float(gates.get("inference_p99_ms_max", 1e9)), "<=",
          "추론 지연 p99", "Inference p99"),
@@ -187,7 +190,7 @@ def run(cfg, store, model_name: str | None = None, episodes: int | None = None) 
         "per_channel_mae": [round(v, 4) for v in per_ch],
         "act_channels": meta.get("act_channels", []),
         "rollout": {k: (round(v, 4) if isinstance(v, float) else v) for k, v in ro.items()},
-        "gates": results, "checked_at": time.time(),
+        "gates": results, "task": cfg.get("plan.task"), "checked_at": time.time(),
     }
     store.write_json(f"models/{name}.validate.json", report)
     store.event("info" if ok else "warn", "validate",

@@ -23,6 +23,10 @@ STRINGS: dict[str, dict[str, str]] = {
     "common.loading": {"ko": "불러오는 중", "en": "Loading"},
     "common.ready": {"ko": "준비됨", "en": "Ready"},
     "common.lang": {"ko": "언어", "en": "Language"},
+    "machine.select": {"ko": "장비", "en": "Machine"},
+    "machine.excavator": {"ko": "굴착기", "en": "Excavator"},
+    "machine.dozer": {"ko": "도저", "en": "Dozer"},
+    "machine.roller": {"ko": "롤러", "en": "Roller"},
 
     # ---------------------------------------------------------------- modes
     "mode.monitor": {"ko": "모니터링", "en": "Monitor"},
@@ -58,6 +62,9 @@ STRINGS: dict[str, dict[str, str]] = {
     "ch.group.derived": {"ko": "추정 상태", "en": "Estimated State"},
     "ch.group.slam": {"ko": "라이다 SLAM (목적 함수)", "en": "LiDAR SLAM (objective)"},
     "ch.group.truck": {"ko": "덤프트럭 (상차 목표)", "en": "Dump Truck (loading target)"},
+    "ch.group.cylinder": {"ko": "실린더 위치", "en": "Cylinder Position"},
+    "ch.group.encoder": {"ko": "트랙 엔코더", "en": "Track Encoders"},
+    "ch.group.drum": {"ko": "드럼 (가속도·진동)", "en": "Drum (accel/vibration)"},
 
     # --------------------------------------------------------------- truck loading
     "truck.title": {"ko": "상차", "en": "Loading"},
@@ -74,7 +81,7 @@ STRINGS: dict[str, dict[str, str]] = {
     "surf.title": {"ko": "계획면 정합", "en": "Plan surface matching"},
     "surf.rmse": {"ko": "잔차 RMSE", "en": "Residual RMSE"},
     "surf.conformance": {"ko": "공차 내 정합률", "en": "Conformance"},
-    "surf.remaining": {"ko": "남은 절토량", "en": "Remaining cut"},
+    "surf.remaining": {"ko": "남은 작업량", "en": "Remaining work"},
     "surf.overcut": {"ko": "과굴착 셀", "en": "Overcut cells"},
     "surf.coverage": {"ko": "계획면 관측률", "en": "Plan coverage"},
     "surf.slam_err": {"ko": "SLAM−진실 차", "en": "SLAM vs truth"},
@@ -107,6 +114,13 @@ STRINGS: dict[str, dict[str, str]] = {
     "plan.passes": {"ko": "절토 패스 수", "en": "Passes"},
     "plan.volume": {"ko": "계획 토량", "en": "Planned volume"},
     "plan.apply": {"ko": "계획 반영", "en": "Apply plan"},
+    "plan.task": {"ko": "작업 유형", "en": "Task"},
+    "plan.heading": {"ko": "스트립 방위", "en": "Strip heading"},
+    "plan.length": {"ko": "스트립 길이", "en": "Strip length"},
+    "plan.width": {"ko": "스트립 폭", "en": "Strip width"},
+    "plan.cut": {"ko": "절토 깊이", "en": "Cut depth"},
+    "plan.fill": {"ko": "성토 높이", "en": "Fill height"},
+    "plan.target_compaction": {"ko": "목표 다짐도", "en": "Target compaction"},
 
     # ---------------------------------------------------------------- training
     "train.dataset": {"ko": "학습 데이터셋", "en": "Dataset"},

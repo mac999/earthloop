@@ -1,0 +1,23 @@
+{
+  "_comment": "The original simulator defaults; keeps the shipped excavator models' behaviour.",
+  "name": "mixed",
+  "label": {
+    "ko": "혼합토 (기본)",
+    "en": "Mixed soil (default)"
+  },
+  "profile": "mixed",
+  "cohesion_kpa": 12.0,
+  "friction_deg": 32.0,
+  "density_kg_m3": 1850,
+  "adhesion_kpa": 1.0,
+  "soil_tool_friction_deg": 20.0,
+  "heterogeneity": 0.25,
+  "boulder_probability": 0.05,
+  "proctor": {
+    "max_dry_density_kg_m3": 1950,
+    "optimum_moisture_pct": 12.0,
+    "moisture_pct": 12.0,
+    "moisture_sigma_pct": 4.0
+  },
+  "stiffness_mpa": 35.0
+}

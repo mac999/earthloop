@@ -30,6 +30,10 @@
     <nav id="modes" class="modes" role="tablist"></nav>
 
     <div class="topright">
+      <label class="speed machine">
+        <span data-i18n="machine.select">Machine</span>
+        <select id="machine"></select>
+      </label>
       <div class="transport">
         <button id="btn-play" class="btn primary" title="Space">
           <span class="ico-play"></span><span data-i18n="common.start">Start</span>
@@ -86,6 +90,7 @@
           <label class="tgl"><input type="checkbox" id="tgl-machine" checked><span>machine</span></label>
           <label class="tgl"><input type="checkbox" id="tgl-truck" checked><span data-i18n="view.truck">truck</span></label>
           <label class="tgl"><input type="checkbox" id="tgl-grid" checked><span>grid</span></label>
+          <label class="tgl"><input type="checkbox" id="tgl-follow"><span>follow</span></label>
           <button id="btn-camera" class="btn tiny ghost">reset view</button>
         </div>
       </div>

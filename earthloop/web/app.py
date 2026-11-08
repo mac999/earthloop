@@ -9,6 +9,7 @@ import json
 
 from flask import Flask, jsonify, render_template, request
 
+from .. import machines
 from ..engine import MODES, Engine
 from ..i18n import table as i18n_table
 from ..pipeline import dataset as ds_mod
@@ -21,6 +22,7 @@ def create_app(cfg) -> tuple[Flask, Engine]:
     app.config["JSON_AS_ASCII"] = False
     engine = Engine(cfg)
     app.extensions["engine"] = engine
+    overrides = list(getattr(cfg, "overrides", []) or [])
 
     # ───────────────────────────────────────────────────────────── pages
     @app.get("/")
@@ -35,7 +37,7 @@ def create_app(cfg) -> tuple[Flask, Engine]:
                 "modes": list(MODES),
                 "i18n": i18n_table(),
                 "site": cfg.section("site"),
-                "machine": cfg.section("machine"),
+                "machine": engine.machine_info(),
                 "edge": cfg.section("edge"),
             }, ensure_ascii=False),
         )
@@ -43,11 +45,13 @@ def create_app(cfg) -> tuple[Flask, Engine]:
     # ─────────────────────────────────────────────────────────────── queries
     @app.get("/api/config")
     def api_config():
+        cfg = engine.cfg
         return jsonify({
             "ui": cfg.section("ui"),
             "project": cfg.section("project"),
             "site": cfg.section("site"),
-            "machine": cfg.section("machine"),
+            "machine": cfg.section("machine") | engine.machine_info(),
+            "plan_fields": engine.plan.fields(),
             "sensors_summary": {k: len(cfg.get(f"sensors.{k}", []) or [1])
                                 for k in ("imu", "lidar", "gnss", "hydraulic")},
             "edge": cfg.section("edge"),
@@ -68,6 +72,26 @@ def create_app(cfg) -> tuple[Flask, Engine]:
     @app.get("/api/i18n")
     def api_i18n():
         return jsonify(i18n_table())
+
+    @app.get("/api/machines")
+    def api_machines():
+        items = []
+        for kind in machines.kinds():
+            c = cfg if kind == engine.kit.kind else type(cfg).load(cfg.path, [], machine=kind)
+            kit = machines.get(c)
+            items.append({"kind": kind, "label": kit.label, "id": c.get("machine.id"),
+                          "use_cases": kit.use_cases})
+        return jsonify({"current": engine.machine_info(), "items": items})
+
+    @app.post("/api/machine")
+    def api_machine():
+        kind = (request.get_json(silent=True) or {}).get("kind")
+        if kind not in machines.kinds():
+            return jsonify({"error": "unknown machine"}), 400
+        if engine.job and engine.job.get("running"):
+            return jsonify({"error": "A job is already running"}), 409
+        engine.switch_machine(kind, overrides)
+        return jsonify(engine.snapshot(include_terrain=True))
 
     @app.get("/api/state")
     def api_state():
@@ -168,10 +192,13 @@ def create_app(cfg) -> tuple[Flask, Engine]:
     @app.post("/api/plan")
     def api_plan():
         body = request.get_json(silent=True) or {}
-        allowed = ("sector_center_deg", "sector_span_deg", "radius_inner_m",
-                   "radius_outer_m", "depth_below_surface_m", "lift_thickness_m", "passes")
+        allowed = [f["key"] for f in engine.plan.fields()] + ["passes"]
         kw = {k: body[k] for k in allowed if k in body and body[k] is not None}
-        engine.update_plan(**kw)
+        task = body.get("task")
+        if task and task != getattr(engine.plan, "task", None):
+            engine.set_task(task)
+        elif kw:
+            engine.update_plan(**kw)
         return jsonify(engine.snapshot(include_terrain=True))
 
     @app.post("/api/safety")

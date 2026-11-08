@@ -9,11 +9,12 @@ Reproduces two components running on the Orin board.
 
 ``SafetyMonitor``
     Watches e-stop (within 50ms), deadman, geofence, stall torque, link loss,
-    and watchdog. Any trip zeroes the command and returns to manual.
+    and watchdog. Any trip zeroes the command and returns to manual. The
+    geofence geometry and the overload test come from the machine kit's
+    safety adapter.
 """
 from __future__ import annotations
 
-import math
 import time
 from dataclasses import dataclass, field
 
@@ -72,7 +73,7 @@ class SafetyState:
 
 
 class SafetyMonitor:
-    def __init__(self, cfg, plan=None, truck=None):
+    def __init__(self, cfg, plan=None, truck=None, adapter=None):
         s = cfg.section("autorun.safety")
         self.require_deadman = bool(s.get("deadman_required", True))
         self.estop_latency_s = float(s.get("estop_latency_ms", 50)) / 1000.0
@@ -80,31 +81,26 @@ class SafetyMonitor:
         self.stall_guard = bool(s.get("stall_torque_guard", True))
         self.max_pilot_bar = float(s.get("max_pilot_pressure_bar", 40))
         self.watchdog_s = float(cfg.get("edge.watchdog_timeout_ms", 120)) / 1000.0
-        self.plan = plan
         self.truck = truck
-        # Area restriction, as in commercial machine guidance. Bearing is limited
-        # as well as radius: the allowed window is the smallest sector covering
-        # the plan sector and the truck, plus a margin.
-        self.bearing_margin = float(s.get("geofence_bearing_margin_deg", 25.0))
+        if adapter is None:
+            from .. import machines
+            adapter = machines.get(cfg).safety(cfg, plan, truck)
+        self.adapter = adapter
+        self.n_act = adapter.n_act
         self.geofence_dwell_s = float(s.get("geofence_dwell_s", 0.3))
-        self._bearing_lo, self._bearing_hi = self._bearing_window(plan, truck)
         self.state = SafetyState()
         self._estop_at: float | None = None
         self._last_heartbeat = 0.0
-        self._recover_swing: float | None = None
-        self._recover_arm: float = 0.0
+        self._recover: np.ndarray | None = None
         self._out_since: float | None = None
 
-    def _bearing_window(self, plan, truck) -> tuple[float, float]:
-        if plan is None:
-            return (-180.0, 180.0)
-        c = plan.sector_center_deg
-        edges = [-plan.sector_span_deg / 2.0, plan.sector_span_deg / 2.0]
-        if truck is not None:
-            rel = ((truck.bearing_deg() - c + 180.0) % 360.0) - 180.0
-            edges += [rel]
-        m = self.bearing_margin
-        return (c + min(edges) - m, c + max(edges) + m)
+    @property
+    def plan(self):
+        return self.adapter.plan
+
+    @plan.setter
+    def plan(self, plan):
+        self.adapter.plan = plan
 
     def heartbeat(self, t: float) -> None:
         self._last_heartbeat = t
@@ -132,28 +128,8 @@ class SafetyMonitor:
         if not link_ok:
             self._record("link_loss", t)
 
-        tip = sim_state.tip_world
         if self.geofence and self.plan is not None:
-            r = float(math.hypot(tip[0], tip[1]))
-            r_lo = self.plan.radius_inner_m - 2.5
-            r_hi = self.plan.radius_outer_m + 2.5
-            rm = 0.0 if st.geofence_ok else 0.25        # hysteresis on re-entry too
-            inside = (r_lo + rm) <= r <= (r_hi - rm)
-            # Out of radius: pull or push with the arm. Swinging alone does not
-            # change radius, so the machine would stay stuck at the limit.
-            if r > r_hi - rm:
-                self._recover_arm = -1.0
-            elif r < r_lo + rm:
-                self._recover_arm = 0.6
-            else:
-                self._recover_arm = 0.0
-            b = math.degrees(math.atan2(float(tip[1]), float(tip[0])))
-            db = ((b - self._bearing_lo + 180.0) % 360.0) - 180.0
-            span = self._bearing_hi - self._bearing_lo
-            # Hysteresis at the boundary; using the same line for re-entry makes
-            # the alarm chatter hundreds of times.
-            m = 0.0 if st.geofence_ok else 3.0
-            inside = inside and (m <= db <= span - m)
+            inside, self._recover = self.adapter.geofence(sim_state, t, st.geofence_ok)
             # Ignore brief grazes to keep the log clean; only count an exit
             # after dwelling outside for 0.3 s.
             if inside:
@@ -165,19 +141,8 @@ class SafetyMonitor:
             if tripped and st.geofence_ok:
                 self._record("geofence_exit", t)
             st.geofence_ok = not tripped
-            # Recovery: swing back inside the nearest edge of the allowed sector
-            if inside:
-                self._recover_swing = None
-            else:
-                sw = float(sim_state.joints.swing)
-                lo_in = self._bearing_lo + 6.0
-                hi_in = self._bearing_hi - 6.0
-                e_lo = ((lo_in - sw + 180.0) % 360.0) - 180.0
-                e_hi = ((hi_in - sw + 180.0) % 360.0) - 180.0
-                err = e_lo if abs(e_lo) <= abs(e_hi) else e_hi
-                self._recover_swing = float(np.clip(err / 10.0, -1.0, 1.0))
         if self.stall_guard:
-            stall = sim_state.soil_resistance_kn > 260.0
+            stall = self.adapter.overload(sim_state)
             if stall and not st.stall:
                 self._record("stall_torque", t)
             st.stall = stall
@@ -201,13 +166,9 @@ class SafetyMonitor:
             return np.asarray(cmd, float) * max(0.0, k), True
         only_geofence = (not st.geofence_ok) and st.deadman and (not st.estop) \
             and (not st.stall) and st.link_ok and st.watchdog_ok
-        if only_geofence:
-            out = np.zeros(4)
-            out[0] = self._recover_swing or 0.0
-            out[1] = self._recover_arm
-            out[2] = -0.4                      # curl bucket in to avoid spilling
-            return out, True
-        return np.zeros(4), True
+        if only_geofence and self._recover is not None:
+            return np.asarray(self._recover, float), True
+        return np.zeros(self.n_act), True
 
 
 # ─────────────────────────────────────────────────────────── CLI autorun
@@ -217,7 +178,6 @@ def run(cfg, store, seconds: float = 40.0, model_name: str | None = None,
     from ..policy import PolicyRunner
     from ..scene import Scene
     from . import deploy as deploy_mod
-    from .acquire import _inject_derived
 
     man = deploy_mod.ensure_default(cfg, store)
     active = man.get("active")
@@ -244,17 +204,13 @@ def run(cfg, store, seconds: float = 40.0, model_name: str | None = None,
     scene = Scene.build(cfg, seed=int(cfg.get("train.seed", 0)) + 5)
     terrain, plan, truck = scene.terrain, scene.plan, scene.truck
     sim, slam, op = scene.sim, scene.slam, scene.operator
+    kit = scene.kit
     switch = ControlSwitch(cfg)
-    safety = SafetyMonitor(cfg, plan, truck)
-    loader = stall = None
-    if cfg.get("deploy.stall_recovery", True):
-        from ..loading import StallRecovery
-        stall = StallRecovery(cfg, plan, sim.geo)
-    if cfg.get("deploy.hybrid_loading", True):
-        from ..loading import LoadingPlanner
-        loader = LoadingPlanner(cfg, truck, sim.geo)
+    safety = SafetyMonitor(cfg, plan, truck, adapter=kit.safety(cfg, plan, truck))
+    hybrid = kit.hybrid(cfg, plan, truck, sim)
+    if hybrid is not None and hybrid.enabled:
         store.event("info", "autorun",
-                    "Hybrid control: learned policy digs, planner handles loading")
+                    "Hybrid control: learned policy works the material, planner handles the geometric legs")
     store.event("info", "autorun", "Scene setup: " + scene.summary_line())
 
     t = 0.0
@@ -262,7 +218,7 @@ def run(cfg, store, seconds: float = 40.0, model_name: str | None = None,
     obj_s = slam.objective_slam()
     o_start = slam.objective_truth()
     dres_pred = 0.0
-    prev_a = np.zeros(4)
+    prev_a = kit.zeros()
     carry = 0.0
     aborted = None
     geo_stuck = 0
@@ -274,26 +230,20 @@ def run(cfg, store, seconds: float = 40.0, model_name: str | None = None,
         target_z = tgt[2] if tgt else None
         obs = sim.observation(target_z)
         obs["_resist_prev"] = carry
-        _inject_derived(obs, sim.state, plan, slam, obj_s, prev_a,
-                        soil_density=sim.soil_density, truck=truck)
+        kit.derive(obs, sim.state, plan, slam, obj_s, prev_a,
+                   soil_density=sim.soil_density, truck=truck)
         carry = obs["_resist_prev"]
         runner.push(obs)
 
         manual_cmd = op.act(dt) * 0.0          # operator hands off
         if i < warm:
-            model_cmd = np.zeros(4)
+            model_cmd = kit.zeros()
         else:
             model_cmd, dres_pred = runner.act(res["tokens"])
-            st = sim.state
-            if loader is not None and loader.should_drive(st.bucket_fill_m3, st.tip_world):
-                model_cmd = loader.act(st.joints, st.tip_world, st.bucket_fill_m3)
-            elif stall is not None and tgt is not None and stall.update(
-                    t, st.dug_volume_m3, st.bucket_fill_m3, st.tip_world, tgt):
-                g = slam.map.elevation_at(float(tgt[0]), float(tgt[1]),
-                                          default=float(terrain.elevation_at(
-                                              float(tgt[0]), float(tgt[1]))))
-                model_cmd = stall.act(st.joints, st.tip_world, float(g), tgt,
-                                      cut_depth=plan.lift_thickness_m)
+            if hybrid is not None:
+                over = hybrid.drive(sim.state, t, tgt, slam, terrain)
+                if over is not None:
+                    model_cmd = over
         if i == warm:
             switch.request("autonomous", t)
             store.event("info", "autorun",
@@ -321,7 +271,8 @@ def run(cfg, store, seconds: float = 40.0, model_name: str | None = None,
 
         prev_a = cmd
         sim.step(cmd, dt, target_z)
-        if slam.step(t, dt, sim.state.joints.swing) is not None:
+        st = sim.state
+        if slam.step(t, dt, st.sensor_heading_deg, st.body_xy) is not None:
             res = slam.residual()
             obj_s = slam.objective_slam()
         t += dt
@@ -329,6 +280,7 @@ def run(cfg, store, seconds: float = 40.0, model_name: str | None = None,
             progress(i / steps)
 
     o_end = slam.objective_truth()
+    done = kit.completion(scene)
     lat = runner.latency()
     budget = float(cfg.get("edge.inference_budget_ms", 10.0))
     p99 = lat["p99"] or 0.0
@@ -346,9 +298,9 @@ def run(cfg, store, seconds: float = 40.0, model_name: str | None = None,
         "overcut_cells": int(o_end["overcut_cells"]),
         "remaining_m3": round(o_end["remaining_m3"], 3),
         "dug_m3": round(sim.state.dug_volume_m3, 3),
-        "loaded_m3": round(truck.trucks_filled * truck.capacity_m3 + truck.load_m3, 3),
-        "spilled_m3": round(sim.spilled_m3, 3),
-        "trucks_filled": truck.trucks_filled,
+        "loaded_m3": round(truck.trucks_filled * truck.capacity_m3 + truck.load_m3, 3) if truck else 0.0,
+        "spilled_m3": round(getattr(sim, "spilled_m3", 0.0), 3),
+        "trucks_filled": truck.trucks_filled if truck else 0,
         "slam_vs_truth_rmse_mm": round(
             abs(slam.objective_slam()["rmse_m"] - o_end["rmse_m"]) * 1000, 2),
         "slam_coverage": round(slam.map.coverage(), 4),
@@ -357,6 +309,11 @@ def run(cfg, store, seconds: float = 40.0, model_name: str | None = None,
         "inference_ms_p99": round(p99, 3),
         "inference_budget_ms": budget,
         "within_budget": bool(p99 <= budget),
+        "task": getattr(plan, "task", None),
+        "material": cfg.get("simulation.soil.material"),
+        "fuel_l": round(float(sim.state.fuel_l), 3),
+        "energy_kj": round(float(sim.state.energy_kj), 1),
+        "completion": done,
         "aborted": aborted,
         "safety_trips": safety.state.trips,
         "final_mode": switch.mode,
@@ -368,5 +325,6 @@ def run(cfg, store, seconds: float = 40.0, model_name: str | None = None,
                 f"conformance {result['conformance_start']*100:.0f}% → "
                 f"{result['conformance_end']*100:.0f}%, cut {result['dug_m3']}m³, "
                 f"loaded {result['loaded_m3']}m³ (spilled {result['spilled_m3']}), "
+                f"task completion {done['score']*100:.0f}%, fuel {sim.state.fuel_l:.2f}l, "
                 f"inference p99 {result['inference_ms_p99']}ms (budget {budget}ms)")
     return result

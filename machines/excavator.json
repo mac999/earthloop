@@ -1,0 +1,583 @@
+{
+  "_comment": "Excavator: 21 t crawler, 4-DoF arm, dump-truck loading. Merged on top of config.json.",
+  "project": {
+    "workspace": "./runs"
+  },
+  "machine": {
+    "kind": "excavator",
+    "label": {
+      "ko": "굴착기",
+      "en": "Excavator"
+    },
+    "use_cases": [
+      {
+        "key": "cut_load",
+        "ko": "절토 후 덤프트럭 상차",
+        "en": "Cut to plan surface and load the truck",
+        "objective": {
+          "direction": "cut",
+          "metric": "rmse_m",
+          "tolerance": 0.05,
+          "horizon_s": 2.0,
+          "advantage_beta": 1.0
+        },
+        "done": {
+          "_comment": "Job done when the plan surface is within tolerance almost everywhere, nothing is dug below it, and the cut material went into the truck.",
+          "conformance_min": 0.9,
+          "overcut_cells_max": 12,
+          "loaded_min_ratio": 0.8,
+          "spilled_max_m3": 0.5
+        },
+        "pattern": {
+          "_comment": "Bench cut: outer band first, one lift per pass, 2.5 m strokes, load the truck at 70% bucket fill.",
+          "band_width_m": 1.1,
+          "stroke_m": 2.5,
+          "load_min_m3": 0.7
+        }
+      }
+    ],
+    "id": "EXC-21T-001",
+    "model": "generic 21t crawler excavator",
+    "mass_t": 21.0,
+    "links_m": {
+      "swing_to_boom_x": 0.55,
+      "swing_to_boom_z": 1.72,
+      "boom": 5.7,
+      "arm": 2.9,
+      "bucket": 1.55
+    },
+    "joint_limits_deg": {
+      "swing": [
+        -180.0,
+        180.0
+      ],
+      "boom": [
+        -32.0,
+        58.0
+      ],
+      "arm": [
+        -150.0,
+        -22.0
+      ],
+      "bucket": [
+        -160.0,
+        -10.0
+      ]
+    },
+    "joint_rate_limits_deg_s": {
+      "swing": 32.0,
+      "boom": 22.0,
+      "arm": 28.0,
+      "bucket": 36.0
+    },
+    "bucket_capacity_m3": 1.0,
+    "track_width_m": 3.0,
+    "_use_cases": "Each use case declares what the learning loop optimizes (objective: residual direction, metric, tolerance, label horizon and advantage weighting), when the job counts as done (done), and any validation gate overrides (gates). The kit code only implements the physics and the teacher. 'pattern' declares how the teacher works the job (lane order, downhill preference, blade fill, pass stages) so the demonstrated practice is a config choice too.",
+    "engine": {
+      "_comment": "Fuel: (drawbar or hydraulic power + idle) x specific fuel consumption. Reported as litres and l/m3 in the completion metrics.",
+      "rated_kw": 120.0,
+      "idle_kw": 12.0,
+      "sfc_l_per_kwh": 0.22,
+      "pump_flow_l_min": 240.0
+    }
+  },
+  "truck": {
+    "_comment": "Dump truck. Placed automatically within the excavator's reach, at a bearing that does not overlap the plan sector.",
+    "bearing_deg": 55.0,
+    "radius_m": 7.2,
+    "heading_offset_deg": 90.0,
+    "clear_from_plan_deg": 18.0,
+    "bed_len_m": 5.2,
+    "bed_wid_m": 2.4,
+    "bed_floor_m": 1.35,
+    "rim_height_m": 0.75,
+    "capacity_m3": 10.0,
+    "pose_sigma_m": 0.08
+  },
+  "sensors": {
+    "imu": [
+      {
+        "id": "imu_boom",
+        "link": "boom",
+        "rate_hz": 200,
+        "noise_deg": 0.06,
+        "bias_drift_deg_min": 0.25,
+        "mount_offset_deg": 0.0
+      },
+      {
+        "id": "imu_arm",
+        "link": "arm",
+        "rate_hz": 200,
+        "noise_deg": 0.06,
+        "bias_drift_deg_min": 0.25,
+        "mount_offset_deg": 0.0
+      },
+      {
+        "id": "imu_bucket",
+        "link": "bucket",
+        "rate_hz": 200,
+        "noise_deg": 0.08,
+        "bias_drift_deg_min": 0.35,
+        "mount_offset_deg": 0.0
+      }
+    ],
+    "rotary": {
+      "id": "rot_swing",
+      "link": "swing",
+      "rate_hz": 100,
+      "resolution_deg": 0.02,
+      "noise_deg": 0.03
+    },
+    "lidar": [
+      {
+        "id": "lidar_left",
+        "mount": "cab_roof_left",
+        "rate_hz": 10,
+        "channels": 32,
+        "points_per_frame": 39700,
+        "range_m": 60.0,
+        "range_noise_m": 0.02
+      },
+      {
+        "id": "lidar_right",
+        "mount": "cab_roof_right",
+        "rate_hz": 10,
+        "channels": 32,
+        "points_per_frame": 39700,
+        "range_m": 60.0,
+        "range_noise_m": 0.02
+      }
+    ],
+    "gnss": [
+      {
+        "id": "gnss_front",
+        "mount": "cab_roof_front",
+        "rate_hz": 10,
+        "mode": "RTK_FIX",
+        "sigma_h_m": 0.012,
+        "sigma_v_m": 0.02
+      },
+      {
+        "id": "gnss_rear",
+        "mount": "cab_roof_rear",
+        "rate_hz": 10,
+        "mode": "RTK_FIX",
+        "sigma_h_m": 0.012,
+        "sigma_v_m": 0.02
+      }
+    ],
+    "hydraulic": [
+      {
+        "id": "p_boom_head",
+        "rate_hz": 100,
+        "range_bar": 350,
+        "noise_bar": 1.2
+      },
+      {
+        "id": "p_boom_rod",
+        "rate_hz": 100,
+        "range_bar": 350,
+        "noise_bar": 1.2
+      },
+      {
+        "id": "p_arm_head",
+        "rate_hz": 100,
+        "range_bar": 350,
+        "noise_bar": 1.2
+      },
+      {
+        "id": "p_arm_rod",
+        "rate_hz": 100,
+        "range_bar": 350,
+        "noise_bar": 1.2
+      },
+      {
+        "id": "p_bkt_head",
+        "rate_hz": 100,
+        "range_bar": 350,
+        "noise_bar": 1.5
+      },
+      {
+        "id": "p_pump",
+        "rate_hz": 100,
+        "range_bar": 380,
+        "noise_bar": 2.0
+      }
+    ],
+    "can": {
+      "id": "can_j1939",
+      "bitrate_kbps": 500,
+      "rate_hz": 100,
+      "channels": [
+        "joy_left_x",
+        "joy_left_y",
+        "joy_right_x",
+        "joy_right_y",
+        "engine_rpm",
+        "pilot_pressure"
+      ],
+      "note": "Path by which joystick commands become label (action) data",
+      "labels": {
+        "joy_left_x": {
+          "ko": "좌 조이스틱 X (선회)",
+          "en": "Left joystick X (swing)"
+        },
+        "joy_left_y": {
+          "ko": "좌 조이스틱 Y (암)",
+          "en": "Left joystick Y (arm)"
+        },
+        "joy_right_x": {
+          "ko": "우 조이스틱 X (버킷)",
+          "en": "Right joystick X (bucket)"
+        },
+        "joy_right_y": {
+          "ko": "우 조이스틱 Y (붐)",
+          "en": "Right joystick Y (boom)"
+        },
+        "engine_rpm": {
+          "ko": "엔진 회전수",
+          "en": "Engine RPM"
+        },
+        "pilot_pressure": {
+          "ko": "파일럿 압력",
+          "en": "Pilot pressure"
+        }
+      }
+    },
+    "hydraulic_labels": {
+      "p_boom_head": {
+        "ko": "붐 헤드압",
+        "en": "Boom head"
+      },
+      "p_boom_rod": {
+        "ko": "붐 로드압",
+        "en": "Boom rod"
+      },
+      "p_arm_head": {
+        "ko": "암 헤드압",
+        "en": "Arm head"
+      },
+      "p_arm_rod": {
+        "ko": "암 로드압",
+        "en": "Arm rod"
+      },
+      "p_bkt_head": {
+        "ko": "버킷 헤드압",
+        "en": "Bucket head"
+      },
+      "p_pump": {
+        "ko": "펌프 토출압",
+        "en": "Pump"
+      }
+    }
+  },
+  "calibration": {
+    "_comment": "Added item: extrinsic calibration and coordinate frames",
+    "frames": [
+      "map",
+      "base_link",
+      "swing",
+      "boom",
+      "arm",
+      "bucket",
+      "lidar_left",
+      "lidar_right",
+      "gnss_front",
+      "gnss_rear"
+    ],
+    "gnss_baseline_m": 2.4,
+    "gnss_lever_arm_m": {
+      "x": 0.95,
+      "y": 0.0,
+      "z": 3.12
+    },
+    "heading_from_dual_antenna": true,
+    "heading_sigma_deg": 0.18,
+    "lidar_extrinsic_rpy_deg": {
+      "lidar_left": [
+        0.0,
+        18.0,
+        35.0
+      ],
+      "lidar_right": [
+        0.0,
+        18.0,
+        -35.0
+      ]
+    },
+    "imu_to_link_offset_deg": {
+      "imu_boom": 1.4,
+      "imu_arm": -0.8,
+      "imu_bucket": 2.1
+    },
+    "bucket_tip_offset_m": {
+      "x": 0.18,
+      "z": -0.06
+    },
+    "procedure": "Least-squares link offset estimate from 3 static poses plus 5 touches on known reference points"
+  },
+  "slam": {
+    "lidar_geometry": {
+      "left": {
+        "mount_xyz": [
+          0.55,
+          1.34,
+          3.95
+        ],
+        "yaw_deg": 34.0,
+        "pitch_deg": -24.0,
+        "fov_h_deg": 112.0,
+        "fov_v_deg": 42.0
+      },
+      "right": {
+        "mount_xyz": [
+          0.55,
+          0.22,
+          3.95
+        ],
+        "yaw_deg": -34.0,
+        "pitch_deg": -24.0,
+        "fov_h_deg": 112.0,
+        "fov_v_deg": 42.0
+      }
+    }
+  },
+  "dataset": {
+    "window_s": 8.0,
+    "stride_s": 0.4,
+    "obs_channels": [
+      "boom_deg",
+      "arm_deg",
+      "bucket_deg",
+      "swing_rel_deg",
+      "swing_rate",
+      "boom_rate",
+      "arm_rate",
+      "bucket_rate",
+      "tip_r",
+      "reach_ratio",
+      "tip_z_rel_ground",
+      "tip_z_rel_plan",
+      "p_boom_head",
+      "p_arm_head",
+      "p_bkt_head",
+      "p_pump",
+      "dig_resistance_kn",
+      "payload_m3",
+      "truck.bearing_rel_deg",
+      "truck.tip_to_bed_m",
+      "truck.tip_above_rim_m",
+      "truck.over_bed",
+      "truck.fill_ratio",
+      "slam.residual_rmse_m"
+    ],
+    "act_channels": [
+      "joy_left_x",
+      "joy_left_y",
+      "joy_right_x",
+      "joy_right_y"
+    ],
+    "_comment_obs": "Only values the machine can actually know: geometry relative to the plan, states estimated from hydraulics, and geometry relative to the truck. The previous command is not included (copycat problem).",
+    "_comment_window": "The window must cover one dig cycle (about 9 s). With a 2 s window the approach and return phases look identical, so the model cannot tell which phase it is in and either averages or saturates to one side."
+  },
+  "plan": {
+    "task": "cut_load",
+    "_comment": "Earthwork plan: pie (fan-shaped) cut region below the ground point cloud",
+    "sector_center_deg": 0.0,
+    "sector_span_deg": 40.0,
+    "radius_inner_m": 4.5,
+    "radius_outer_m": 7.5,
+    "depth_below_surface_m": 0.45,
+    "lift_thickness_m": 0.15,
+    "passes": 3,
+    "target_volume_m3": null,
+    "band_width_m": 1.1,
+    "_comment_sweep": "Digging order sweeps the outer band from one end to the other, then moves inward. The cut boundary has to stay visible in the residual map so the model can read 'where to dig next' from the map."
+  },
+  "simulation": {
+    "operator": {
+      "style": "skilled",
+      "cycle_s": 18.0,
+      "noise": 0.08,
+      "reaction_lag_s": 0.18,
+      "perturb_probability": 0.03,
+      "perturb_scale": 0.35,
+      "perturb_duration_s": 0.4,
+      "load_min_m3": 0.7,
+      "lift_clearance_m": 0.9,
+      "_comment_load": "Switch to loading once the bucket holds 70% of capacity. It used to switch at 0.12 m3 (12% of capacity), so training data only covered bucket loads of 0-0.17; one extra dig pushed observations outside the training distribution and the policy could not recover. This also matches a real 21 t class work cycle (about 20 s, 0.7 m3 per cycle).",
+      "load_min_jitter": 0.25
+    },
+    "scenario": {
+      "_comment": "Synthetic data scenario diversification. Enable during acquisition with --set simulation.scenario.randomize=true. Off by default so the web view and evaluation run the standard plan (lift 0.15 m, depth 0.45 m).",
+      "randomize": false,
+      "lift_choices_m": [
+        0.1,
+        0.15,
+        0.2,
+        0.25
+      ],
+      "lifts_range": [
+        2,
+        4
+      ],
+      "max_depth_m": 0.8,
+      "span_range_deg": [
+        30.0,
+        50.0
+      ],
+      "cohesion_range_kpa": [
+        6.0,
+        25.0
+      ],
+      "density_range": [
+        1650.0,
+        2000.0
+      ],
+      "heterogeneity_range": [
+        0.1,
+        0.4
+      ],
+      "mid_job_probability": 0.5
+    },
+    "soil": {
+      "resistance_model": "legacy",
+      "_comment": "The shipped excavator models were trained with the legacy law; switch to fee when retraining."
+    }
+  },
+  "deploy": {
+    "target": "edge://EXC-21T-001/models",
+    "default_model": "sp_ft",
+    "_default_model": "Initial model loaded when no model is active: sp_ft (scenario-diverse fine-tune), the best in the learning strategy comparison",
+    "hybrid_loading": true,
+    "hybrid_loading_engage_m3": 0.55,
+    "hybrid_loading_release_m3": 0.02,
+    "_comment_hybrid": "The planner handles the loading phase (from a full bucket to dumping in the truck) and the learned policy handles digging. The target pose there is already known from survey and there is no resistance, so there is little reason to learn it by behavior cloning, and load accuracy actually dropped to 22% in that phase only. Set false to let the policy drive every phase.",
+    "stall_recovery": true,
+    "stall_window_s": 20.0,
+    "stall_min_progress_m3": 0.02,
+    "stall_recover_max_s": 25.0,
+    "_comment_stall": "If cut volume does not grow for a set time, it is treated as a stall and the planner brings the machine back to the dig point. The learned policy occasionally freezes in an idle pose (1 in 10 unseen terrains); instead of fixing the model, the deploy layer catches it, so a silent failure becomes a visible event."
+  },
+  "train": {
+    "strategy": "div_finetune",
+    "_strategy": "Learning strategy presets. div_finetune, the best in the teacher comparison (runs/models/strategies.md), is the default.",
+    "strategies": {
+      "bc_terr": {
+        "label": "행동복제만",
+        "label_en": "BC only",
+        "dataset": "ds_terr",
+        "desc": "교사 시연만 따라 하기 (DAgger 없음)",
+        "desc_en": "Imitate teacher demos only (no DAgger)",
+        "ref_model": "sp_v2",
+        "set": {}
+      },
+      "dagger_terr": {
+        "label": "지형다양화 + DAgger",
+        "label_en": "Terrain-varied + DAgger",
+        "dataset": "ds_terr_dag",
+        "desc": "지형 변형 데이터에 학생 주행 상태를 교사가 재라벨",
+        "desc_en": "Terrain-varied data; teacher relabels states the student visits",
+        "ref_model": "sp_t2",
+        "set": {}
+      },
+      "std_floor": {
+        "label": "표면 std 하한 + 절단",
+        "label_en": "Std floor + clip",
+        "dataset": "ds_k1",
+        "desc": "희소 표면 특징 정규화 하한 0.05, 입력 ±5σ 절단",
+        "desc_en": "Std floor 0.05 for sparse surface features, input clip ±5σ",
+        "ref_model": "exp_b0",
+        "set": {
+          "dataset.surface_std_floor": 0.05,
+          "model.input_clip_sigma": 5.0
+        }
+      },
+      "surf_mask": {
+        "label": "표면 토큰 마스킹",
+        "label_en": "Surface token masking",
+        "dataset": "ds_k1",
+        "desc": "방위별 표면 토큰을 15% 확률로 가려 가림에 강하게",
+        "desc_en": "Mask surface tokens per bearing (p=0.15) for occlusion robustness",
+        "ref_model": "exp_b2",
+        "set": {
+          "train.surface_mask_p": 0.15
+        }
+      },
+      "chunk25": {
+        "label": "행동 청킹 25",
+        "label_en": "Action chunking 25",
+        "dataset": "ds_k25",
+        "desc": "25스텝 묶음 예측 (이산 헤드와 맞지 않아 비추천)",
+        "desc_en": "Predict 25-step action chunks (does not suit the discrete head)",
+        "ref_model": "exp_b1",
+        "set": {}
+      },
+      "div_scratch": {
+        "label": "시나리오 다양화 (처음부터)",
+        "label_en": "Scenario diversity (scratch)",
+        "dataset": "ds_div",
+        "desc": "리프트·깊이·토질·중간착수 무작위 + DART 잡음 데이터로 새로 학습",
+        "desc_en": "Random lifts, depth, soil, mid-job starts + DART noise; trained from scratch",
+        "ref_model": "sp_div",
+        "set": {}
+      },
+      "div_aug": {
+        "label": "시나리오 다양화 + 증강",
+        "label_en": "Scenario diversity + aug",
+        "dataset": "ds_div",
+        "desc": "위 + 좌우 대칭·입력 잡음 증강, 새로 학습",
+        "desc_en": "As above + mirror and input-noise augmentation, from scratch",
+        "ref_model": "sp_div_aug",
+        "set": {
+          "train.mirror_aug": true,
+          "train.input_noise_sigma": 0.05
+        }
+      },
+      "div_finetune": {
+        "label": "시나리오 다양화 미세조정",
+        "label_en": "Scenario-diverse fine-tune",
+        "dataset": "ds_div",
+        "desc": "DAgger 모델(sp_dag1)에서 출발해 다양화 데이터로 미세조정 — 비교 1위",
+        "desc_en": "Start from the DAgger model (sp_dag1), fine-tune on diversified data — rank 1",
+        "ref_model": "sp_ft",
+        "set": {
+          "train.init_from": "sp_dag1",
+          "train.lr": 0.0005
+        }
+      },
+      "div_finetune_aug": {
+        "label": "미세조정 + 증강",
+        "label_en": "Fine-tune + aug",
+        "dataset": "ds_div",
+        "desc": "위 + 좌우 대칭·입력 잡음 증강",
+        "desc_en": "As above + mirror and input-noise augmentation",
+        "ref_model": "sp_ft_aug",
+        "set": {
+          "train.init_from": "sp_dag1",
+          "train.lr": 0.0005,
+          "train.mirror_aug": true,
+          "train.input_noise_sigma": 0.05
+        }
+      }
+    },
+    "mirror": {
+      "_comment": "Left/right mirror augmentation: observation channels negated and action indices flipped.",
+      "flip_obs": [
+        "swing_rel_deg",
+        "swing_rate",
+        "truck.bearing_rel_deg"
+      ],
+      "flip_act": [
+        0
+      ]
+    }
+  },
+  "autorun": {
+    "safety": {
+      "geofence_bearing_margin_deg": 32.0,
+      "_comment_geofence": "The work-area limit checks both radius and bearing. The allowed area is the fan that contains the plan sector and the truck, plus a margin angle. Zeroing every command outside the area would leave the machine stuck outside forever, so swing toward the return direction is still allowed.",
+      "geofence_dwell_s": 0.3
+    }
+  }
+}
