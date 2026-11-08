@@ -3,7 +3,7 @@
   "project": {
     "name": "EarthLoop Earthwork Closed-Loop Simulator",
     "name_ko": "EarthLoop 토공 장비 폐루프 학습·검증 시뮬레이터",
-    "version": "0.3.0"
+    "version": "0.3.1"
   },
   "site": {
     "id": "SITE-A",

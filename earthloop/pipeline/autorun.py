@@ -241,6 +241,7 @@ def run(cfg, store, seconds: float = 40.0, model_name: str | None = None,
         else:
             model_cmd, dres_pred = runner.act(res["tokens"])
             if hybrid is not None:
+                model_cmd = hybrid.blend(model_cmd, sim.state, tgt)
                 over = hybrid.drive(sim.state, t, tgt, slam, terrain)
                 if over is not None:
                     model_cmd = over

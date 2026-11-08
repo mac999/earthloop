@@ -12,13 +12,13 @@ runs/models/*
 runs/dozer/*
 !runs/dozer/models/
 runs/dozer/models/*
-!runs/dozer/models/dz_v2_dag1.*
+!runs/dozer/models/dz_v3_dag2.*
 !runs/dozer/models/strategies.*
 !runs/roller/
 runs/roller/*
 !runs/roller/models/
 runs/roller/models/*
-!runs/roller/models/rl_v2_dag2.*
+!runs/roller/models/rl_v3_bc.*
 !runs/roller/models/strategies.*
 *.zip
 *.webm

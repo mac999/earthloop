@@ -58,6 +58,7 @@ def run(kind, seed):
             carry = obs["_resist_prev"]; r.push(obs)
             a = kit.zeros() if i < warm else r.act(res["tokens"])[0]
             if i >= warm and hyb is not None:
+                a = hyb.blend(a, sim.state, tgt)
                 over = hyb.drive(sim.state, t, tgt, sl, T)
                 if over is not None:
                     a = over

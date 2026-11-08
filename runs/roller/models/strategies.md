@@ -1,8 +1,8 @@
 # roller: learning strategies vs teacher (150 s, suites std/div/hard)
 
-| Model | std | div | hard | mean % of teacher | l/m3 (std) |
-|---|---|---|---|---|---|
-| Teacher | 22.8 % | 16.9 % | 15.3 % | 100.0 % | 0.039 |
-| rl_v2_dag2 | 7.0 % | 5.8 % | 5.8 % | 34.2 % | 0.119 |
-| rl_v2_bc | 3.3 % | 4.8 % | 3.2 % | 21.1 % | 0.242 |
-| rl_v2_dag1 | 2.3 % | 2.1 % | 3.0 % | 14.1 % | 0.412 |
+| Model | std | div | hard | task:compact_static | task:compact_vibratory | mean % of teacher | l/m3 (std) |
+|---|---|---|---|---|---|---|---|
+| Teacher | 23.3 % | 17.5 % | 15.6 % | 11.3 % | 23.3 % | 100.0 % | 0.037 |
+| rl_v3_bc | 8.0 % | 9.7 % | 11.4 % | 8.1 % | 8.5 % | 54.1 % | 0.071 |
+| rl_v3_dag2 | 5.3 % | 8.7 % | 8.6 % | 7.0 % | 4.9 % | 42.1 % | 0.15 |
+| rl_v3_dag1 | 3.6 % | 5.6 % | 5.7 % | 5.7 % | 3.3 % | 29.8 % | 0.955 |

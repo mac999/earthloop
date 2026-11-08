@@ -155,6 +155,10 @@ class Hybrid:
     def drive(self, state, t: float, target, objective, terrain):
         return None
 
+    def blend(self, action, state, target):
+        """Overwrite individual axes of the policy's command (e.g. the roller's amplitude)."""
+        return action
+
 
 class SafetyAdapter:
     """Machine-specific part of the safety monitor."""

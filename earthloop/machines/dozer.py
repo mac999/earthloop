@@ -204,13 +204,20 @@ class DozerHybrid(Hybrid):
 
     The learned policy drives whenever the blade is engaged or loaded inside the
     work region; the planner takes over once the blade is empty past the far end
-    (or the machine has drifted off the lane) and hands back at the lane start.
+    (or the machine has drifted off the lane, or backed out past the start) and
+    hands back at the lane start.
     """
 
     def __init__(self, cfg, plan, sim, stall: bool = True):
         self.plan = plan
         self.sim = sim
         self.enabled = bool(cfg.get("deploy.hybrid_return", True))
+        # Fill tasks: cutting the stockpile down to grade is geometry (survey grade, known zone),
+        # so the planner drives that leg too (deploy.hybrid_load); the policy carries and spreads.
+        self.load_leg = bool(cfg.get("deploy.hybrid_load", True)) and plan.is_fill
+        self.load_full = float(cfg.get("deploy.hybrid_load_full_ratio", 0.7)) * sim.capacity
+        self.push_speed = float(cfg.get("simulation.operator.push_speed", 0.5))
+        self.edge_margin = float(cfg.get("deploy.hybrid_edge_margin_m", 1.0))
         self.stall_on = stall and bool(cfg.get("deploy.stall_recovery", True))
         self.window_s = float(cfg.get("deploy.stall_window_s", 20.0))
         self.min_progress = float(cfg.get("deploy.stall_min_progress_m3", 0.05))
@@ -237,8 +244,9 @@ class DozerHybrid(Hybrid):
         start_u = (pl.source_u - pl.source_length_m / 2.0 - 1.0) if pl.is_fill else pl.u_start
         start_u -= 5.0 * min(1.0, abs(lane_v - v) / 1.2)           # room to steer onto the lane
         empty = st.blade_load_m3 < 0.12
-        off_lane = abs(herr) > 25.0 or abs(lane_v - v) > 1.6
+        off_lane = abs(herr) > 25.0 or abs(lane_v - v) > 1.2 or abs(v) > pl.width_m / 2.0 + self.edge_margin
         past_end = edge_u > hi + 0.2 or (pl.is_fill and edge_u > hi + 0.3)
+        behind = edge_u < start_u - 1.0 and st.speed < -0.1         # still reversing past the start
         # Stall: no material moved for a while while inside the region -> treat as a stuck policy
         if self.stall_on and not self.active:
             if self._t0 is None:
@@ -248,25 +256,46 @@ class DozerHybrid(Hybrid):
                     self.active = True
                     self.stall_count += 1
                 self._t0, self._dug0 = t, st.dug_volume_m3
-        if not self.active and (empty and (past_end or off_lane)):
+        if not self.active and (behind or (empty and (past_end or off_lane))):
             self.active = True
         if self.active:
-            at_start = edge_u <= start_u + 0.4 and abs(herr) < 10.0 and abs(lane_v - v) < 0.6
+            # Hand back once aligned at the start and no longer reversing
+            at_start = (start_u - 1.0 <= edge_u <= start_u + 0.4 and abs(herr) < 10.0
+                        and abs(lane_v - v) < 0.6 and st.speed > -0.2)
             if at_start:
                 self.active = False
                 self._t0, self._dug0 = t, st.dug_volume_m3
                 self.leg = "push"
-                return None
+                return None if not self.load_leg else self._load(st, t, lane_v, v, herr, edge_u, terrain)
             self.leg = "return"
             a = np.zeros(4)
             ground = terrain.elevation_at(float(st.edge_world[0]), float(st.edge_world[1]))
-            a[1] = -0.7 if edge_u > start_u + 0.3 else 0.25
+            a[1] = -0.7 if edge_u > start_u + 2.0 else (-0.35 if edge_u > start_u + 0.3 else 0.25)
             lat = float(np.clip((lane_v - v) / 1.0, -1.0, 1.0)) * (-1.0 if a[1] < 0.0 else 1.0)
             a[0] = float(np.clip(herr / 18.0 + lat, -1.0, 1.0))
             a[3] = float(np.clip((ground + 0.45 - float(st.edge_world[2])) / 0.2, -1.0, 1.0))
             return a
+        if self.load_leg:
+            out = self._load(st, t, lane_v, v, herr, edge_u, terrain)
+            if out is not None:
+                return out
         self.leg = "push"
         return None
+
+    def _load(self, st, t, lane_v, v, herr, edge_u, terrain):
+        """Stockpile leg: edge on the original grade, push through the source zone until the
+        blade is loaded or the zone ends; then hand the carry to the policy."""
+        pl = self.plan
+        src_hi = pl.source_u + pl.source_length_m / 2.0
+        if st.blade_load_m3 >= self.load_full or edge_u >= src_hi or abs(lane_v - v) > 1.2 or abs(herr) > 25.0:
+            return None
+        self.leg = "load"
+        ex, ey, ez = (float(q) for q in st.edge_world)
+        a = np.zeros(4)
+        a[1] = self.push_speed
+        a[0] = float(np.clip(herr / 18.0 + (lane_v - v) / 1.0, -1.0, 1.0))
+        a[3] = float(np.clip((terrain.original_at(ex, ey) + 0.02 - ez) / 0.12, -1.0, 1.0))
+        return a
 
 
 class DozerSafety(SafetyAdapter):
@@ -277,15 +306,16 @@ class DozerSafety(SafetyAdapter):
         s = cfg.section("autorun.safety")
         self.margin = float(s.get("geofence_margin_m", 3.0))
         self.drawbar = float(cfg.get("machine.drawbar_kn", 200.0))
+        self.blade_off = float(cfg.get("machine.blade.offset_m", 2.6))
         self.plan = plan
 
     def _bounds(self):
         pl = self.plan
         lo, hi = pl.u_range
-        if pl.source_u is not None:
-            lo = pl.source_u - pl.source_length_m / 2.0 - 1.5
-        else:
-            lo = pl.u_start - 1.0
+        # Manoeuvring area behind the start: the body sits one blade offset behind the edge and
+        # backs up to 5 m further for a lane change (DozerHybrid), plus the spawn jitter
+        start = (pl.source_u - pl.source_length_m / 2.0 - 1.0) if pl.source_u is not None else pl.u_start
+        lo = start - self.blade_off - 5.0 - 1.5
         if pl.spoil_u is not None:
             hi = pl.spoil_u + pl.spoil_length_m / 2.0
         return lo - self.margin, hi + self.margin, pl.width_m / 2.0 + self.margin

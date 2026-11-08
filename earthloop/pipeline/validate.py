@@ -64,6 +64,7 @@ def rollout(cfg, runner: PolicyRunner, episodes: int = 6,
 
             action = kit.zeros() if i < warm else runner.act(res["tokens"])[0]
             if hybrid is not None and i >= warm:
+                action = hybrid.blend(action, sim.state, tgt)
                 over = hybrid.drive(sim.state, t, tgt, slam, terrain)
                 if over is not None:
                     action = over

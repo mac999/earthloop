@@ -1,10 +1,10 @@
 {
-  "model": "rl_v2_dag2",
-  "path": "/home/tom3/project/earthloop/runs/roller/models/rl_v2_dag2.npz",
-  "ok": false,
-  "val_mae": 0.10874,
-  "val_r2": 0.79503,
-  "val_dres_r2": 0.52941,
+  "model": "rl_v3_bc",
+  "path": "/home/tom3/project/earthloop/runs/roller/models/rl_v3_bc.npz",
+  "ok": true,
+  "val_mae": 0.11007,
+  "val_r2": 0.66566,
+  "val_dres_r2": 0.5595,
   "per_channel_mae": [],
   "act_channels": [
     "can.joy_left_x",
@@ -14,19 +14,19 @@
   "rollout": {
     "episodes": 3,
     "rmse_start_m": 0.2812,
-    "rmse_end_m": 0.2776,
-    "rmse_reduction": 0.0129,
+    "rmse_end_m": 0.2598,
+    "rmse_reduction": 0.0761,
     "conformance_start": 0.0,
-    "conformance_end": 0.0,
+    "conformance_end": 0.0766,
     "overcut_cells": 0.0,
     "loaded_m3": 0.0,
     "spilled_m3": 0.0,
     "load_accuracy": 0.0,
-    "task_completion": 0.5,
-    "fuel_l": 0.1009,
-    "safety_violations": 3,
-    "inference_ms_mean": 0.2769,
-    "inference_ms_p99": 0.3366
+    "task_completion": 0.5426,
+    "fuel_l": 0.3374,
+    "safety_violations": 0,
+    "inference_ms_mean": 0.277,
+    "inference_ms_p99": 0.3098
   },
   "gates": [
     {
@@ -36,7 +36,7 @@
         "ko": "행동 MAE",
         "en": "Action MAE"
       },
-      "value": 0.1087,
+      "value": 0.1101,
       "limit": 0.16,
       "op": "<=",
       "pass": true
@@ -48,7 +48,7 @@
         "ko": "행동 R²",
         "en": "Action R²"
       },
-      "value": 0.795,
+      "value": 0.6657,
       "limit": 0.6,
       "op": ">=",
       "pass": true
@@ -60,7 +60,7 @@
         "ko": "잔차감소 예측 R²",
         "en": "Residual-gain R²"
       },
-      "value": 0.5294,
+      "value": 0.5595,
       "limit": 0.1,
       "op": ">=",
       "pass": true
@@ -72,10 +72,10 @@
         "ko": "계획면 잔차 감소율",
         "en": "Plan residual reduction"
       },
-      "value": 0.0129,
+      "value": 0.0761,
       "limit": 0.03,
       "op": ">=",
-      "pass": false
+      "pass": true
     },
     {
       "gate": "conformance_end",
@@ -84,7 +84,7 @@
         "ko": "공차 내 정합률",
         "en": "Conformance"
       },
-      "value": 0.0,
+      "value": 0.0766,
       "limit": 0.0,
       "op": ">=",
       "pass": true
@@ -108,10 +108,10 @@
         "ko": "안전 위반 건수",
         "en": "Safety violations"
       },
-      "value": 3.0,
+      "value": 0.0,
       "limit": 0.0,
       "op": "<=",
-      "pass": false
+      "pass": true
     },
     {
       "gate": "load_accuracy",
@@ -132,7 +132,7 @@
         "ko": "과업 달성률",
         "en": "Task completion"
       },
-      "value": 0.5,
+      "value": 0.5426,
       "limit": 0.0,
       "op": ">=",
       "pass": true
@@ -144,12 +144,12 @@
         "ko": "추론 지연 p99",
         "en": "Inference p99"
       },
-      "value": 0.3366,
+      "value": 0.3098,
       "limit": 10.0,
       "op": "<=",
       "pass": true
     }
   ],
   "task": "compact_vibratory",
-  "checked_at": 1794129087.8330696
+  "checked_at": 1794137775.4673173
 }

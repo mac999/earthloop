@@ -1,7 +1,7 @@
 # EarthLoop 다기종 확장 진행상황
 
-**최종 갱신**: 2026-11-08 (v0.3.0)
-**상태**: 1~4단계 + 가성비 작업 1~9 완료 — 장비 추상화, 도저(3 use case), 롤러(2 use case) 모두 CLI 파이프라인(수집→압축→전송→데이터셋→학습→검증→배포→자율주행)과 웹 UI에서 동작. 굴착기 동작은 리팩터링 전과 수치까지 동일. 도저·롤러는 BC + DAgger 1라운드 모델(`dz_dag1`, `rl_dag1`)을 기본 모델로 동봉. use case별 목적함수·완료조건·게이트는 전부 `machines/<kind>.json`에 선언. README·배치 파일 갱신. **커밋은 아직 안 함.**
+**최종 갱신**: 2026-11-08 (v0.3.1)
+**상태**: 1~4단계 + 가성비 작업 1~9 + 0.3.1(플래너 구간 확장, 안전 위반 0, 3세대 모델, `docs/performance.md`) 완료 — 장비 추상화, 도저(3 use case), 롤러(2 use case) 모두 CLI 파이프라인(수집→압축→전송→데이터셋→학습→검증→배포→자율주행)과 웹 UI에서 동작. 굴착기 동작은 리팩터링 전과 수치까지 동일. 기본 모델 `dz_v3_dag2`(교사 대비 85 %), `rl_v3_bc`(54 %), 검증 게이트 전부 PASS. use case별 목적함수·완료조건·게이트·패턴은 전부 `machines/<kind>.json`에 선언. 10번(공유 현장 협업)과 아이작심 애드인은 보류.
 
 ---
 
@@ -169,6 +169,22 @@ config 3 / teacher 6 UC / terrain 2 (relief, DEM npz·asc) / pipeline 3 기종(�
 
 전략표(3 suite 평균)는 절토 suite 비중이 커서 dag1이 1위(91 %)지만, 성토 과업은 dag2가 훨씬 낫다(backfill 16 vs 4 %). 두 모델이 보완적 — 다음 라운드는 과업별 가중 평가나 과업 조건부 미세조정이 답. 남은 약점: 도저 성토 살포(더미 적재 구간), 롤러 전반(교사 단계 패턴의 1/3, 안전 위반 3건), 도저 지오펜스 이탈 3건.
 
+### 3-9. v0.3.1 — 플래너 구간 확장·3세대 모델 (2026-11-08)
+
+검증 게이트의 안전 위반(도저 3건·롤러 2건) 원인: 정책이 레인 시작선을 지나 계속 후진하는데, 플래너는 끝단에서의 복귀 구간만 맡고 있었음. 도저는 시작 위치(몸체 = 시작선 −2.6 m)가 지오펜스 위반선(−7 m)과 4 m 거리라 제동거리(2.6 m/s, 1.2 m/s² → 2.8 m)만으로도 이탈.
+
+- `DozerHybrid`/`RollerHybrid`: "시작선 뒤에서 아직 후진 중"도 복귀 구간으로 편입, 인계는 시작 창 안에서 후진이 멈춘 뒤(`speed > −0.2`)에만.
+- `DozerSafety`: 지오펜스 하한 = 시작선 − 블레이드 오프셋 − 레인 변경 후퇴 5 m − 1.5 m(기동 영역) − 3 m 여유. 교사 자신의 후퇴 구간이 펜스 안에 들어오도록.
+- 결과: 두 기종 모두 게이트 10/10 PASS, 위반 0. 잔차 감소율도 에피소드 조기 종료가 없어져 도저 9.5→18.4 %, 롤러 3.0→7.6 %.
+- 전략표에 과업별 suite 추가(`task:<key>`, 지형 201–203) + `strategies.png` 차트. v3 재학습(무작위 시나리오 10 에피소드 BC + DAgger 2라운드):
+
+| 기종 | 1위 | 2위 | 3위 | 비고 |
+|---|---|---|---|---|
+| 도저 | `dz_v3_dag2` **85 %** (cut_carry 28.5 vs 교사 17.5) | dag1 72 % | bc 69 % | spread_fill 전 모델 2~6 % (교사 15.5) — 남은 약점. 3 suite 기준 90 %(v2 dag1 91 %와 동급) |
+| 롤러 | `rl_v3_bc` **54 %** | dag2 42 % | dag1 30 % | DAgger가 오히려 악화: 교사의 회전 판단이 정책이 못 보는 진실 다짐맵 기준이라 재라벨 데이터가 관측과 불일치. v2 dag2 34 % → 54 % |
+
+기본 모델 `dz_v3_dag2` / `rl_v3_bc`, 전략 프리셋·`.gitignore` 화이트리스트 v3로 교체. UC별 그래프(시간 곡선·학습 곡선·요약)는 `docs/images/perf/`, 표와 해석은 `docs/performance.md`. 설치 점검 `scripts/check.sh`, `scripts\windows\5_check.bat`. 기능 테스트 15/15, 굴착기 회귀 동일.
+
 ## 6. 남은 일
 
 **1~9번 진행 상황 (2026-11-08)**
@@ -179,10 +195,10 @@ config 3 / teacher 6 UC / terrain 2 (relief, DEM npz·asc) / pipeline 3 기종(�
 | 2 | 연료·시간 지표 | ✅ | 모든 sim에 `energy_kj/fuel_l/work_s`(`machine.engine`), 완료 기준 `fuel_max_l·fuel_l_per_m3_max·s_per_m3_max`, 데이터셋 라벨 `objective.cost`(fuel/time weight), HUD·리포트·vs_models 열 |
 | 3 | 교사 패턴 설정화 | ✅ | `use_cases[].pattern`: 굴착기 band/stroke/load, 도저 lane_order(sequential/centre_out/alternate)·prefer_downhill·load_full_ratio, 롤러 stages(정적→고진폭→저진폭→정적)·lane_done_share·max_passes_per_lane·진동 차단 |
 | 4 | 지반 백엔드 프로토콜 | ✅ | `TerrainBackend`(Protocol) + `simulation.terrain.backend` |
-| 5 | 도저·롤러 재학습 | ✅ | 재료·과업 무작위 10 에피소드 BC + DAgger 2라운드. 도저 `dz_v2_dag1` 교사 대비 **91 %**(bc 85, dag2 74), 롤러 `rl_v2_dag2` 34 %(bc 21, dag1 14) |
+| 5 | 도저·롤러 재학습 | ✅ | v2: 도저 `dz_v2_dag1` 91 %(3 suite), 롤러 `rl_v2_dag2` 34 %. v3(0.3.1, 플래너 구간 포함): 도저 `dz_v3_dag2` 85 %(6 suite), 롤러 `rl_v3_bc` 54 % — §3-9 |
 | 6 | 롤러 교사 정지 | ✅ | 원인: 레인 완료 판정이 셀 전부(공차 0.02)라 가장자리 셀 때문에 한 레인에 143 s. 90 % 규칙 + 레인당 패스 상한 → 진동 24→44 %, 정적 13→25 % |
 | 7 | Proctor 다짐 | ✅ | 함수비-최적함수비 편차로 패스당 이득·도달 밀도 상한 감소, CMV 강성·진폭 종속. 점토 최적 64 %→과습 0 % 효율로 수렴 20→13 % |
-| 8 | 전략 비교표 | ✅ | `tools/strategies_table.py` → `runs/<kind>/models/strategies.{json,md}`, 학습 탭 순위에 연결. 기본 모델 dz_v2_dag1 / rl_v2_dag2 |
+| 8 | 전략 비교표 | ✅ | `tools/strategies_table.py` → `runs/<kind>/models/strategies.{json,md,png}`(과업별 suite 포함), 학습 탭 순위에 연결. 기본 모델 dz_v3_dag2 / rl_v3_bc |
 | 9 | 블레이드 둔덕·갱신 0.5 s | ✅ | 적재량 비례 반타원체, `ui.scene_refresh_ms` |
 
 도저 교사 추가 수정: 후진 복귀 중 전진 시 조향 부호, 레인 변경 시 후퇴 거리(횡편차 비례), 성토 과업에서 잔량 남은 채 끝 넘어가면 시작점까지 복귀, 시작 레인 = 패턴 첫 레인. 세 과업·두 seed 모두 18~23 %.
@@ -196,8 +212,9 @@ config 3 / teacher 6 UC / terrain 2 (relief, DEM npz·asc) / pipeline 3 기종(�
 - **도저 자율주행 영상(웹 장면, seed=train.seed)에서 dz_dag1은 215 s 동안 절토 0 m³** — 스트립 앞에서 블레이드를 올린 채 전후진만 반복(후진 플래너↔정책 인계 루프). CLI autorun(seed+5)·지형 201에서는 첫 패스를 수행했으니 시작 자세 분포 문제로 보임. 다음 라운드의 1순위.
 - 롤러 교사 레인 변경 후 정지(지형 201, 60 s 이후) 원인 조사. 도저 정책의 '한 패스 후 정지' — 후진 플래너 인계 조건(`DozerHybrid.drive`, 빈 블레이드 + 스트립 끝)과 정책의 재진입 학습 데이터 부족.
 
-- 도저·롤러 DAgger 2라운드 + 시나리오 다양화 미세조정, 전략 비교표(`runs/<kind>/models/strategies.json`) 생성 → 학습 탭 순위 표시.
-- 도저 정책의 측면 흘림(8~15 m³)과 지오펜스 이탈 3건: 교사에 흘림 회피 동작이 없음(블레이드 과적재 시 측면 유출) → 교사 `load_full` 하향 또는 흘림 패널티를 `advantage` 가중에 반영(`objective.metric`을 `remaining_m3`로 바꿔 실험 가능).
+- 도저 spread_fill 전용 데이터·미세조정(살포 구간 교사 에피소드 가중, 또는 과업 조건부 모델 선택). 전략표의 `task:spread_fill` 열이 지표.
+- 롤러: DAgger 대신 정책이 보는 IC 맵 기준으로 교사 회전 판단을 바꾸거나(관측 일치), 회전을 플래너로 넘기고 속도만 학습.
+- 도저 정책의 측면 흘림(8~15 m³, 지오펜스 이탈은 0.3.1에서 해결): 교사에 흘림 회피 동작이 없음(블레이드 과적재 시 측면 유출) → 교사 `load_full` 하향 또는 흘림 패널티를 `advantage` 가중에 반영(`objective.metric`을 `remaining_m3`로 바꿔 실험 가능).
 - 롤러 IC 맵 vs 진실 오차 ~0.1(CMV 잡음) — 맵 평활 또는 패스 수 가중.
 - 세 기종이 같은 스트립을 순서대로(절토→살포→다짐) 작업하는 공유 현장 시나리오.
 - Windows 배치는 `3_run.bat dozer` 형태로 기종 인자 지원 추가했으나 cmd.exe에서 미실행.

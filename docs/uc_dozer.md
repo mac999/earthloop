@@ -96,12 +96,18 @@ the drag of the load; fuel and working time are integrated per step (`machine.en
 ## What the policy controls and what the planner does
 
 - Policy: steer, travel, blade tilt and lift while the blade is engaged or loaded inside
-  the work region (push, carry, spread, dump, load).
-- Planner (`DozerHybrid`): the reverse-and-align leg — blade empty past the far end or off
-  the lane → back to the lane start, blade raised; hands over when aligned at the start.
+  the work region (push, carry, spread, dump).
+- Planner (`DozerHybrid`), geometry only:
+  - the reverse-and-align leg — blade empty past the far end, off the lane (`deploy.hybrid_edge_margin_m`
+    outside the strip edge), or still reversing past the lane start → back to the lane start,
+    blade raised; hands over once aligned at the start and no longer reversing (`deploy.hybrid_return`);
+  - for the fill tasks, the stockpile loading leg — edge on the original grade through the source
+    zone until the blade holds `deploy.hybrid_load_full_ratio` of its capacity (`deploy.hybrid_load`);
+    the policy then carries and spreads.
 - Stall recovery: no material moved for 25 s → the same return leg.
-- Safety: body geofence = strip plus source/spoil zones plus 3 m; recovery drives toward
-  the centre of the allowed area. Track stall = push resistance above 115 % of drawbar.
+- Safety: body geofence = strip plus source/spoil zones plus the manoeuvring area behind the
+  start (blade offset + 5 m lane-change back-up) plus 3 m; recovery drives toward the centre
+  of the allowed area. Track stall = push resistance above 115 % of drawbar.
 
 ## Observations (20) and actions (4)
 

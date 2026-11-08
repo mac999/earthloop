@@ -83,9 +83,14 @@ amplitude. Fuel and working time are integrated per step (`machine.engine`).
 
 ## What the policy controls and what the planner does
 
-- Policy: steering, travel speed and vibration amplitude during a pass.
-- Planner (`RollerHybrid`): the lane change (off the lane or wrong heading → back out and
-  enter the next lane); stall recovery after 25 s without compaction progress.
+- Policy: steering and travel speed during a pass.
+- Planner (`RollerHybrid`), geometry and pass pattern:
+  - the lane change — off the lane, wrong heading, or backed out past the turning area →
+    back out and enter the next lane; hands over once aligned at the start and no longer
+    reversing (`deploy.hybrid_return`);
+  - the vibration amplitude from the current stage of the pass pattern (`deploy.hybrid_amplitude`);
+    the stage amplitude is also an observation (`stage_amp`), so the policy sees which pass it is on.
+- Stall recovery after 25 s without compaction progress.
 - Safety: body geofence = strip plus 3 m plus the turning area behind the start; overload
   = wheel slip above 60 %.
 

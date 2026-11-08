@@ -154,6 +154,42 @@ class RollerSim(TrackedVehicle):
         }
 
 
+# ═══════════════════════════════════════════════════════════ pass pattern
+class PassPattern:
+    """Counts passes per lane from travel-direction reversals and maps them to the stage of
+    the use case's pass pattern. Shared by the teacher (labels) and the deployment planner
+    (amplitude), and exposed to the policy as the ``stage_amp`` channel, so what the
+    machine "should be doing" in this pass is part of the observation."""
+
+    def __init__(self, plan):
+        self.plan = plan
+        pat = getattr(plan, "pattern", {}) or {}
+        self.stages = list(pat.get("stages") or [{"mode": "vibratory" if plan.vibratory else "static",
+                                                  "amplitude": 1.0, "passes": 99}])
+        self.max_passes = int(pat.get("max_passes_per_lane", 8))
+        self.passes: dict[int, int] = {}
+        self._dir = 0
+
+    def update(self, lane: int, speed: float) -> None:
+        d = 1 if speed > 0.15 else (-1 if speed < -0.15 else 0)
+        if d and self._dir and d != self._dir:
+            self.passes[lane] = self.passes.get(lane, 0) + 1
+        if d:
+            self._dir = d
+
+    def stage(self, lane: int) -> dict:
+        n = self.passes.get(lane, 0)
+        for s in self.stages:
+            if n < int(s.get("passes", 1)):
+                return s
+            n -= int(s.get("passes", 1))
+        return self.stages[-1]
+
+    def amplitude(self, lane: int) -> float:
+        s = self.stage(lane)
+        return float(s.get("amplitude", 1.0)) if (self.plan.vibratory and s.get("mode") == "vibratory") else 0.0
+
+
 # ═══════════════════════════════════════════════════════════ teacher
 class Phase(str, Enum):
     ALIGN = "align"
@@ -167,7 +203,7 @@ PHASE_IDX = {p.value: i for i, p in enumerate(PHASES)}
 
 
 class RollerOperator:
-    def __init__(self, cfg, sim: RollerSim, plan, rng=None, truck=None):
+    def __init__(self, cfg, sim: RollerSim, plan, rng=None, truck=None, passes: PassPattern | None = None):
         self.cfg = cfg
         self.sim = sim
         self.plan = plan
@@ -188,23 +224,17 @@ class RollerOperator:
         self.target = None
         self._lane = 0
         pat = getattr(plan, "pattern", {}) or {}
-        # Pass stages per lane, e.g. [{"mode":"static","passes":1},{"mode":"vibratory","amplitude":1.0,"passes":2}, ...].
-        # Without a pattern the task's mode runs for every pass.
-        self.stages = list(pat.get("stages") or [{"mode": "vibratory" if plan.vibratory else "static",
-                                                  "amplitude": 1.0, "passes": 99}])
         self.vib_cutoff = float(pat.get("vibration_off_below_deficit", 0.02))
-        self.max_passes = int(pat.get("max_passes_per_lane", 8))
-        self._lane_passes: dict[int, int] = {}
+        self.passes = passes or PassPattern(plan)
+        self.max_passes = self.passes.max_passes
         self._retarget()
 
+    @property
+    def _lane_passes(self) -> dict:
+        return self.passes.passes
+
     def _stage(self) -> dict:
-        """Stage for the current lane from the number of passes already rolled on it."""
-        n = self._lane_passes.get(self._lane, 0)
-        for s in self.stages:
-            if n < int(s.get("passes", 1)):
-                return s
-            n -= int(s.get("passes", 1))
-        return self.stages[-1]
+        return self.passes.stage(self._lane)
 
     def _retarget(self) -> None:
         pl, T = self.plan, self.sim.terrain
@@ -220,7 +250,7 @@ class RollerOperator:
                     tgt = (x, y, T.elevation_at(x, y))
                     break
             else:
-                self._lane_passes = {}                     # every lane got its passes; start over
+                self.passes.passes.clear()                 # every lane got its passes; start over
         if tgt is None:
             u = 0.5 * sum(pl.u_range)
             x, y = (float(a) for a in pl.to_world(u, 0.0))
@@ -259,8 +289,8 @@ class RollerOperator:
         ph = self.infer_phase()
         if (ph is Phase.BACKWARD and self.phase is Phase.FORWARD) or (ph is Phase.FORWARD and self.phase is Phase.BACKWARD):
             self.cycle += 1
-            self._lane_passes[self._lane] = self._lane_passes.get(self._lane, 0) + 1
         self.phase = ph
+        self.passes.update(self._lane, st.speed)
         u, v = self._local()
         lane_v = pl.lane_v(self._lane)
         lo, hi = pl.u_range
@@ -269,10 +299,9 @@ class RollerOperator:
         a = np.zeros(3)                 # steer, travel, vibration
         # Stage of the pass pattern, then amplitude control as on IC rollers: vibrate only
         # where the drum is still below target
-        stage = self._stage()
         deficit = pl.target_compaction - st.drum_comp
-        amp = float(stage.get("amplitude", 1.0))
-        vib = amp if (pl.vibratory and stage.get("mode") == "vibratory" and deficit > self.vib_cutoff) else -1.0
+        amp = self.passes.amplitude(self._lane)
+        vib = amp if (amp > 0.0 and deficit > self.vib_cutoff) else -1.0
 
         def steer(reverse: bool) -> float:
             lat = lane_v - v

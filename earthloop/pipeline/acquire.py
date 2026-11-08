@@ -70,9 +70,11 @@ def run(cfg, store, episodes: int = 1, seconds: float | None = None,
         cur_os = slam.objective_slam()
         cur_ot = slam.objective_truth()
         last_action = kit.zeros()
+        state = sim.state
         carry: dict = {"_resist_prev": 0.0}
         if policy is not None:
             policy.reset()
+        hybrid = kit.hybrid(cfg, plan, truck, sim) if policy is not None else None
         n_policy = 0
 
         for i in range(n_steps):
@@ -83,6 +85,8 @@ def run(cfg, store, episodes: int = 1, seconds: float | None = None,
             prev_action = last_action
             if policy is not None and policy.ready():
                 p_act = policy.act(cur_res["tokens"])[0]
+                if hybrid is not None:
+                    p_act = hybrid.blend(p_act, state, tgt)
                 action = beta * label + (1.0 - beta) * p_act
                 n_policy += 1
             else:

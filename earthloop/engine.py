@@ -271,6 +271,7 @@ class Engine:
         # The planner drives the geometric legs (e.g. truck loading, stall recovery)
         if self.hybrid is not None:
             tgt = self.plan.next_target(self.terrain)
+            act = self.hybrid.blend(act, self.sim.state, tgt)
             over = self.hybrid.drive(self.sim.state, self.sim_t, tgt, self.slam, self.terrain)
             if over is not None:
                 if self.hybrid.leg == "stall" and self.control_leg != "stall":

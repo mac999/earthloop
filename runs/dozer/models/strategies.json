@@ -4,119 +4,215 @@
   "name": "Teacher",
   "strategy": "Rule-based reactive operator (uses true terrain); reference",
   "std": {
-   "red": 17.6,
+   "red": 17.7,
    "min": 16.4,
-   "conf": 19.0,
-   "completion": 73.7,
-   "fuel_l_per_m3": 0.066,
+   "conf": 18.8,
+   "completion": 73.6,
+   "fuel_l_per_m3": 0.065,
    "pct_teacher": 100.0
   },
   "div": {
    "red": 13.9,
-   "min": 1.3,
+   "min": 1.2,
    "conf": 38.5,
    "completion": 64.2,
    "fuel_l_per_m3": 0.031,
    "pct_teacher": 100.0
   },
   "hard": {
-   "red": 17.6,
+   "red": 17.7,
    "min": 17.0,
-   "conf": 16.8,
-   "completion": 72.2,
-   "fuel_l_per_m3": 0.065,
+   "conf": 16.9,
+   "completion": 71.6,
+   "fuel_l_per_m3": 0.064,
+   "pct_teacher": 100.0
+  },
+  "task:cut_carry": {
+   "red": 17.5,
+   "min": 16.4,
+   "conf": 18.2,
+   "completion": 73.4,
+   "fuel_l_per_m3": 0.067,
+   "pct_teacher": 100.0
+  },
+  "task:spread_fill": {
+   "red": 15.5,
+   "min": 14.5,
+   "conf": 21.2,
+   "completion": 42.8,
+   "fuel_l_per_m3": 0.08,
+   "pct_teacher": 100.0
+  },
+  "task:backfill": {
+   "red": 20.2,
+   "min": 19.7,
+   "conf": 13.4,
+   "completion": 39.7,
+   "fuel_l_per_m3": 0.102,
    "pct_teacher": 100.0
   },
   "avg_pct": 100.0
  },
  {
-  "kind": "dz_v2_dag1",
-  "name": "dz_v2_dag1",
+  "kind": "dz_v3_dag2",
+  "name": "dz_v3_dag2",
+  "strategy": "div_finetune",
+  "std": {
+   "red": 26.9,
+   "min": 21.0,
+   "conf": 44.0,
+   "completion": 49.6,
+   "fuel_l_per_m3": 0.053,
+   "pct_teacher": 152.1
+  },
+  "div": {
+   "red": 4.6,
+   "min": 0.0,
+   "conf": 34.5,
+   "completion": 55.8,
+   "fuel_l_per_m3": 0.045,
+   "pct_teacher": 32.9
+  },
+  "hard": {
+   "red": 15.0,
+   "min": 3.8,
+   "conf": 24.4,
+   "completion": 47.6,
+   "fuel_l_per_m3": 0.162,
+   "pct_teacher": 84.9
+  },
+  "task:cut_carry": {
+   "red": 28.5,
+   "min": 21.0,
+   "conf": 46.1,
+   "completion": 50.4,
+   "fuel_l_per_m3": 0.049,
+   "pct_teacher": 162.8
+  },
+  "task:spread_fill": {
+   "red": 2.0,
+   "min": 0.0,
+   "conf": 3.2,
+   "completion": 55.5,
+   "fuel_l_per_m3": 2.282,
+   "pct_teacher": 13.1
+  },
+  "task:backfill": {
+   "red": 13.2,
+   "min": 9.0,
+   "conf": 10.0,
+   "completion": 51.4,
+   "fuel_l_per_m3": 0.153,
+   "pct_teacher": 65.1
+  },
+  "avg_pct": 85.1
+ },
+ {
+  "kind": "dz_v3_dag1",
+  "name": "dz_v3_dag1",
   "strategy": "dagger",
   "std": {
-   "red": 18.7,
-   "min": 17.1,
-   "conf": 29.4,
-   "completion": 44.2,
-   "fuel_l_per_m3": 0.069,
-   "pct_teacher": 106.3
+   "red": 21.2,
+   "min": 19.4,
+   "conf": 37.5,
+   "completion": 47.2,
+   "fuel_l_per_m3": 0.063,
+   "pct_teacher": 119.8
+  },
+  "div": {
+   "red": 10.8,
+   "min": 0.0,
+   "conf": 42.9,
+   "completion": 62.0,
+   "fuel_l_per_m3": 0.031,
+   "pct_teacher": 77.5
+  },
+  "hard": {
+   "red": 15.0,
+   "min": 4.3,
+   "conf": 20.1,
+   "completion": 50.7,
+   "fuel_l_per_m3": 0.149,
+   "pct_teacher": 85.1
+  },
+  "task:cut_carry": {
+   "red": 21.1,
+   "min": 19.4,
+   "conf": 37.3,
+   "completion": 47.1,
+   "fuel_l_per_m3": 0.064,
+   "pct_teacher": 120.3
+  },
+  "task:spread_fill": {
+   "red": 1.7,
+   "min": 0.0,
+   "conf": 1.6,
+   "completion": 45.0,
+   "fuel_l_per_m3": 2.528,
+   "pct_teacher": 11.2
+  },
+  "task:backfill": {
+   "red": 4.0,
+   "min": 0.0,
+   "conf": 2.2,
+   "completion": 58.4,
+   "fuel_l_per_m3": 4.093,
+   "pct_teacher": 19.8
+  },
+  "avg_pct": 72.3
+ },
+ {
+  "kind": "dz_v3_bc",
+  "name": "dz_v3_bc",
+  "strategy": "bc",
+  "std": {
+   "red": 14.5,
+   "min": 4.2,
+   "conf": 21.3,
+   "completion": 41.2,
+   "fuel_l_per_m3": 0.104,
+   "pct_teacher": 81.8
   },
   "div": {
    "red": 13.7,
-   "min": 0.5,
-   "conf": 40.4,
-   "completion": 65.0,
-   "fuel_l_per_m3": 0.034,
-   "pct_teacher": 98.5
-  },
-  "hard": {
-   "red": 12.2,
-   "min": 1.6,
-   "conf": 15.8,
-   "completion": 47.6,
-   "fuel_l_per_m3": 0.435,
-   "pct_teacher": 69.3
-  },
-  "avg_pct": 91.4
- },
- {
-  "kind": "dz_v2_bc",
-  "name": "dz_v2_bc",
-  "strategy": "bc",
-  "std": {
-   "red": 16.3,
-   "min": 4.4,
-   "conf": 25.8,
-   "completion": 51.2,
-   "fuel_l_per_m3": 0.086,
-   "pct_teacher": 92.8
-  },
-  "div": {
-   "red": 14.3,
    "min": 0.0,
-   "conf": 44.7,
-   "completion": 69.4,
-   "fuel_l_per_m3": 0.028,
-   "pct_teacher": 102.8
+   "conf": 38.8,
+   "completion": 56.1,
+   "fuel_l_per_m3": 0.033,
+   "pct_teacher": 98.2
   },
   "hard": {
-   "red": 10.4,
-   "min": 1.5,
-   "conf": 7.6,
-   "completion": 47.3,
-   "fuel_l_per_m3": 0.312,
-   "pct_teacher": 58.9
+   "red": 14.9,
+   "min": 7.4,
+   "conf": 19.6,
+   "completion": 40.6,
+   "fuel_l_per_m3": 0.107,
+   "pct_teacher": 84.5
   },
-  "avg_pct": 84.8
- },
- {
-  "kind": "dz_v2_dag2",
-  "name": "dz_v2_dag2",
-  "strategy": "div_finetune",
-  "std": {
-   "red": 18.4,
-   "min": 14.1,
-   "conf": 30.7,
-   "completion": 44.7,
-   "fuel_l_per_m3": 0.062,
-   "pct_teacher": 104.4
+  "task:cut_carry": {
+   "red": 11.8,
+   "min": 4.2,
+   "conf": 16.1,
+   "completion": 39.3,
+   "fuel_l_per_m3": 0.121,
+   "pct_teacher": 67.4
   },
-  "div": {
-   "red": 8.8,
-   "min": 2.0,
-   "conf": 36.9,
-   "completion": 48.5,
-   "fuel_l_per_m3": 0.046,
-   "pct_teacher": 63.4
+  "task:spread_fill": {
+   "red": 6.0,
+   "min": 4.7,
+   "conf": 8.6,
+   "completion": 42.5,
+   "fuel_l_per_m3": 0.261,
+   "pct_teacher": 38.6
   },
-  "hard": {
-   "red": 9.5,
-   "min": 3.8,
-   "conf": 13.7,
-   "completion": 59.9,
-   "fuel_l_per_m3": 0.175,
-   "pct_teacher": 54.1
+  "task:backfill": {
+   "red": 9.0,
+   "min": 0.0,
+   "conf": 5.4,
+   "completion": 54.2,
+   "fuel_l_per_m3": 2.462,
+   "pct_teacher": 44.3
   },
-  "avg_pct": 74.0
+  "avg_pct": 69.1
  }
 ]

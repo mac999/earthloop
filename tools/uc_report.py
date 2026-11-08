@@ -60,6 +60,7 @@ def run(cfg, actor: str) -> list[dict]:
             carry = obs["_resist_prev"]; runner.push(obs)
             a = kit.zeros() if i < warm else runner.act(res["tokens"])[0]
             if i >= warm and hyb is not None:
+                a = hyb.blend(a, sim.state, tgt)
                 over = hyb.drive(sim.state, t, tgt, sl, T)
                 if over is not None:
                     a = over

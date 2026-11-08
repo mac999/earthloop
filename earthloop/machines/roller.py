@@ -14,7 +14,7 @@ import numpy as np
 
 from ..plan import CompactionPlan
 from ..sensors import Channel, SensorRig
-from ..sim.roller import RollerOperator, RollerSim
+from ..sim.roller import PassPattern, RollerOperator, RollerSim
 from ..slam import PoseTracker, ResidualField, SlamMap
 from .base import Hybrid, MachineKit, SafetyAdapter
 
@@ -167,6 +167,7 @@ class RollerRig(SensorRig):
             ("est.heading_err_deg", "레인 방위 편차", "Heading error to lane", "deg"),
             ("est.along_ratio", "스트립 진행 위치", "Position along strip", "0..1"),
             ("est.map_deficit_here", "현재 셀 다짐 부족 (맵)", "Deficit under drum (map)", "0..1"),
+            ("est.stage_amp", "패스 패턴 진폭 지시", "Pass-pattern amplitude", "0..1"),
             ("est.passes_here", "현재 셀 패스 수 (맵)", "Passes on this cell (map)", "count"),
             ("prev.joy_left_x", "직전 지령 좌X (조향)", "Prev cmd L-X (steer)", "-1..1"),
             ("prev.joy_left_y", "직전 지령 좌Y (주행)", "Prev cmd L-Y (travel)", "-1..1"),
@@ -229,7 +230,7 @@ class RollerRig(SensorRig):
 
 # ═══════════════════════════════════════════════════════════ derived observation
 def inject_derived(obs: dict, state, plan, icm, obj: dict, prev_action=None,
-                   drum_off: float = 1.3, target=None) -> dict:
+                   drum_off: float = 1.3, target=None, stage_amp: float = 0.0) -> dict:
     cmd = np.asarray(prev_action if prev_action is not None else state.cmd[:3], float).reshape(-1)
     u, v = (float(a) for a in plan.to_local(state.x, state.y))
     lane_v = plan.lane_v(plan.lane_of(target[0], target[1])) if target else 0.0
@@ -243,6 +244,7 @@ def inject_derived(obs: dict, state, plan, icm, obj: dict, prev_action=None,
         "est.heading_err_deg": ((plan.heading_deg - state.heading_deg + 180.0) % 360.0) - 180.0,
         "est.along_ratio": (u + drum_off - lo) / max(hi - lo, 1e-6),
         "est.map_deficit_here": float(plan.target_compaction - here),
+        "est.stage_amp": float(stage_amp),
         "est.passes_here": float(icm.map.confidence_at(dx, dy)) / 3.0,
         "prev.joy_left_x": float(cmd[0]), "prev.joy_left_y": float(cmd[1]),
         "prev.joy_right_x": float(cmd[2]) if len(cmd) > 2 else 0.0,
@@ -262,10 +264,15 @@ def inject_derived(obs: dict, state, plan, icm, obj: dict, prev_action=None,
 class RollerHybrid(Hybrid):
     """Planner for the lane change (geometry only); the policy rolls the passes."""
 
-    def __init__(self, cfg, plan, sim, stall: bool = True):
+    def __init__(self, cfg, plan, sim, stall: bool = True, passes: PassPattern | None = None):
         self.plan = plan
         self.sim = sim
+        self.passes = passes or PassPattern(plan)
         self.enabled = bool(cfg.get("deploy.hybrid_return", True))
+        # The pass pattern (stage amplitude) is planner business; the policy learns speed and steering
+        self.amp_leg = bool(cfg.get("deploy.hybrid_amplitude", True))
+        self.vib_cutoff = float((getattr(plan, "pattern", {}) or {}).get("vibration_off_below_deficit", 0.02))
+        self.edge_margin = float(cfg.get("deploy.hybrid_edge_margin_m", 0.8))
         self.stall_on = stall and bool(cfg.get("deploy.stall_recovery", True))
         self.window_s = float(cfg.get("deploy.stall_window_s", 20.0))
         self.min_progress = float(cfg.get("deploy.stall_min_progress_m3", 0.05))
@@ -283,8 +290,11 @@ class RollerHybrid(Hybrid):
         drum_u = u + self.sim.drum_off
         lo, hi = pl.u_range
         herr = ((pl.heading_deg - st.heading_deg + 180.0) % 360.0) - 180.0
-        lane_v = pl.lane_v(pl.lane_of(target[0], target[1])) if target else v
-        off_lane = abs(lane_v - v) > 1.3 or abs(herr) > 25.0
+        lane = pl.lane_of(target[0], target[1]) if target else pl.lane_of(st.x, st.y)
+        lane_v = pl.lane_v(lane)
+        self.passes.update(lane, st.speed)
+        off_lane = abs(lane_v - v) > 1.3 or abs(herr) > 25.0 or abs(v) > pl.width_m / 2.0 + self.edge_margin
+        behind = drum_u < lo - 3.0                                  # backed out past the turning area
         if self.stall_on and not self.active:
             if self._t0 is None:
                 self._t0, self._dug0 = t, st.dug_volume_m3
@@ -293,10 +303,10 @@ class RollerHybrid(Hybrid):
                     self.active = True
                     self.stall_count += 1
                 self._t0, self._dug0 = t, st.dug_volume_m3
-        if not self.active and off_lane:
+        if not self.active and (off_lane or behind):
             self.active = True
         if self.active:
-            if abs(lane_v - v) < 0.5 and abs(herr) < 8.0 and drum_u < lo + 1.0:
+            if abs(lane_v - v) < 0.5 and abs(herr) < 8.0 and lo - 2.5 <= drum_u < lo + 1.0 and st.speed > -0.2:
                 self.active = False
                 self._t0, self._dug0 = t, st.dug_volume_m3
                 self.leg = "pass"
@@ -313,6 +323,23 @@ class RollerHybrid(Hybrid):
             return a
         self.leg = "pass"
         return None
+
+    def blend(self, action, st, target):
+        lane = self.plan.lane_of(target[0], target[1]) if target else self.plan.lane_of(st.x, st.y)
+        amp = self.amplitude(st, lane)
+        if amp is None:
+            return action
+        a = np.array(action, float)
+        a[2] = amp
+        return a
+
+    def amplitude(self, st, lane: int):
+        """Planner-commanded vibration axis for this pass, or None to leave it to the policy."""
+        if not self.amp_leg:
+            return None
+        amp = self.passes.amplitude(lane)
+        deficit = self.plan.target_compaction - st.drum_comp
+        return amp if (amp > 0.0 and deficit > self.vib_cutoff) else -1.0
 
 
 class RollerSafety(SafetyAdapter):
@@ -414,21 +441,30 @@ class RollerKit(MachineKit):
         return CompactionPipeline(cfg, terrain, plan, self._sim, rng)
 
     def build_operator(self, cfg, sim, plan, rng, truck):
-        return RollerOperator(cfg, sim, plan, rng)
+        self._passes = PassPattern(plan)
+        return RollerOperator(cfg, sim, plan, rng, passes=self._passes)
 
     def sensor_rig(self, cfg, terrain, rng=None):
         return RollerRig(cfg, terrain, rng)
 
     def derive(self, obs, state, plan, objective, obj, prev_action=None, soil_density=1850.0, truck=None):
         target = plan.next_target(objective.terrain)
+        passes = getattr(self, "_passes", None)
+        if passes is None:
+            passes = self._passes = PassPattern(plan)
+        lane = plan.lane_of(target[0], target[1]) if target else plan.lane_of(state.x, state.y)
+        passes.update(lane, state.speed)
         return inject_derived(obs, state, plan, objective, obj, prev_action,
-                              drum_off=float(self.cfg.get("machine.drum.offset_m", 1.3)), target=target)
+                              drum_off=float(self.cfg.get("machine.drum.offset_m", 1.3)), target=target,
+                              stage_amp=passes.amplitude(lane))
 
     def task_metrics(self, sim, truck=None) -> dict:
         return {"spilled_m3": 0.0}
 
     def hybrid(self, cfg, plan, truck, sim, stall: bool = True):
-        return RollerHybrid(cfg, plan, sim, stall=stall)
+        passes = getattr(self, "_passes", None) or PassPattern(plan)
+        self._passes = passes
+        return RollerHybrid(cfg, plan, sim, stall=stall, passes=passes)
 
     def safety(self, cfg, plan, truck):
         return RollerSafety(cfg, plan)

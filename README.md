@@ -4,17 +4,19 @@
 
 EarthLoop reproduces the full end-to-end loop of a learning-based earthwork machine in software:
 on-machine sensing, field-to-control-center data transfer, policy training, signed model
-deployment, and autonomous digging with a safety layer. No hardware is required. Every
-sensor, the machine, the soil and the dump truck are simulated, while signal shapes and
-pipeline stages follow a real field setup (multi-IMU arm, LiDAR, dual-antenna RTK, hydraulic
-pressures, CAN joystick, edge computer).
+deployment, and autonomous operation with a safety layer. No hardware is required. Every
+sensor, the machine, the soil and the site objects are simulated, while signal shapes and
+pipeline stages follow a real field setup (IMUs, LiDAR, dual-antenna RTK, hydraulic pressures,
+CAN joystick, edge computer).
 
-The control objective is task-level: the policy emits joystick commands that cut the ground
-down to a design (plan) surface lift by lift, and the residual between the plan surface and
-the LiDAR SLAM ground model is what the policy learns to reduce. Loaded material is dumped
-into a truck within arm reach.
+Three machine kinds share the pipeline: an **excavator** that cuts a sector to the plan
+surface and loads a truck, a **dozer** that cuts, carries, spreads and backfills along a
+strip, and a **roller** that compacts a strip to a target density. The control objective is
+task-level: the policy emits joystick commands, and the residual between the plan (surface or
+compaction target) and what the machine's own sensors map (LiDAR SLAM ground, drum CMV) is
+what it learns to reduce. Use cases, soil materials, costs and the teacher's work pattern are
+declared in config files, not code.
 
-![UI stages](docs/images/ui_stages.png)
 
 ```
  Field machine (edge)                     link              Control center
@@ -28,6 +30,32 @@ into a truck within arm reach.
  │ safety monitor → autonomy    │                 └──────────────────────────────┘
  └──────────────────────────────┘
 ```
+
+## Highlights
+
+Three machines, one pipeline. Each row is one use case; the policy at work is the shipped
+model for that machine, the numbers come from `docs/performance.md`.
+
+| Excavator · cut_load | Dozer · cut_carry | Dozer · backfill |
+|---|---|---|
+| ![](docs/images/5_autorun_dig.png) | ![](docs/images/dozer_5_autorun.png) | ![](docs/images/dozer_4_backfill_teacher.png) |
+| Bench cut to the plan surface, truck loading by the planner. `sp_ft`: 93 % of the teacher on 21 unseen terrains | Strip cut one layer per pass, spoil pushed off the far end. `dz_v3_dag2`: 85 % of the teacher over 6 suites, above the teacher on the cut task | Trench filled from the windrow, centre lane first; the planner cuts the stockpile, the policy carries and spreads (13 % residual reduction vs the teacher's 20 %) |
+| **Dozer · spread_fill** | **Roller · compact_vibratory** | **Roller · compact_static** |
+| ![](docs/images/dozer_3_spread_fill_teacher.png) | ![](docs/images/roller_5_autorun.png) | ![](docs/images/roller_3_static_teacher.png) |
+| Stockpile cut from the toe and spread in layers up to the fill grade; the open weak point of the dozer models (2–6 % vs 15.5 %) | Staged passes (static → high → low amplitude → static) on a CMV map; vibration off where the target is reached. `rl_v3_bc`: 54 % of the teacher | Drum weight only, saturating at the specification; more passes, no over-compaction |
+
+![UI stages](docs/images/ui_stages.png)
+
+## Contents
+
+- [Features](#features)
+- [Machines and use cases](#machines-and-use-cases)
+- [Installation](#installation)
+- [Usage](#usage) — web UI, command line, configuration
+- [Performance](#performance) — per-use-case results in `docs/performance.md`
+- [Project layout](#project-layout) — adding a machine kind
+- [Insights](#insights)
+- [Limitations](#limitations) · [Roadmap](#roadmap) · [Version history](#version-history) · [License](#license)
 
 ---
 
@@ -122,6 +150,7 @@ Batch files are in `scripts\windows\`. Run them in order:
 | 2 | `2_get_data.bat` | Optional. Restores the raw dataset zip, or regenerates data with the simulator |
 | 3 | `3_run.bat [kind]` | Starts the web UI at http://127.0.0.1:8800 (`3_run.bat dozer` for another machine) |
 | 4 | `4_autorun_headless.bat [kind]` | Optional. 120 s headless run of the default model |
+| 5 | `5_check.bat [full]` | Optional. Functional tests + a short autonomous run per machine; results in `runs\check.log` |
 
 `2_get_data.bat` looks for `EarthLoop_data.zip` given as an argument, in the project folder,
 in `Downloads`, or at the URL set in `DATA_URL`. If nothing is found it offers to regenerate
@@ -136,6 +165,7 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 python run.py serve --port 8800        # open http://127.0.0.1:8800
 python run.py --machine dozer          # same, for the dozer
+scripts/check.sh                       # functional tests + a short run per machine
 ```
 
 The repository ships the default model (`sp_ft`) and its base model (`sp_dag1`), so the
@@ -189,6 +219,23 @@ python -m earthloop.cli --machine roller --set plan.task=compact_static pipeline
 Any config value can be overridden with `--set key.path=value`, for example
 `--set simulation.scenario.randomize=true --set simulation.terrain.variation=0.3`.
 
+Global options on every subcommand: `--machine KIND` (machine kind), `--config PATH`,
+`--set key.path=value` (repeatable; e.g. `simulation.soil.material=clay`,
+`plan.task=backfill`, `simulation.scenario.randomize=true`, `simulation.terrain.source=site.asc`),
+`--json`. Planner legs of the deployment stack are switches under `deploy`: `hybrid_return`
+(return / lane-change leg), `hybrid_load` and `hybrid_load_full_ratio` (dozer stockpile leg),
+`hybrid_amplitude` (roller pass-stage amplitude), `hybrid_edge_margin_m` (takeover distance
+outside the strip edge), e.g. `--set deploy.hybrid_load=false` to let the policy load the blade.
+Subcommands: `machines`, `info`, `acquire`, `compress`, `transfer`, `dataset`, `train`,
+`dagger`, `validate`, `deploy`, `rollback`, `autorun`, `pipeline`, `report`, `clean`, `serve`.
+Tools: `tools/test_all.py` (functional tests), `tools/uc_report.py` (per-use-case report),
+`tools/strategies_table.py` (strategy ranking over the terrain suites plus one suite per use case),
+`tools/vs_models.py` (closed-loop comparison,
+`EARTHLOOP_MACHINE`, `VS_SET`), `tools/record.py` (video, `REC_MACHINE`, `REC_TASK`),
+`scripts/check.sh` / `scripts\windows\5_check.bat` (installation check).
+
+### Configuration
+
 **Soil materials.** `simulation.soil.material` names a preset in `materials/<name>.json`
 (sand, silt, mixed, clay, gravel): Mohr-Coulomb strength, unit weight, tool adhesion and
 friction, Proctor compaction data, heterogeneity and boulders. Any value can be overridden
@@ -225,6 +272,22 @@ Shared tunables live in `config.json`; everything that depends on the machine (g
 sensors, channel layout, plan type, teacher, use cases, workspace, strategy presets) lives in
 `machines/<kind>.json` and is merged on top. Learning strategies are presets under
 `train.strategies`; `train.strategy` selects the default.
+
+---
+
+## Performance
+
+Per-use-case results (teacher vs the learning strategies, training curves, residual /
+conformance / completion over time, fuel per m³) are kept in
+[`docs/performance.md`](docs/performance.md); the tables are regenerated with
+`tools/strategies_table.py` and `tools/uc_report.py`. Summary, mean plan-residual reduction
+relative to the teacher over unseen terrains:
+
+| Machine | Shipped model | % of teacher | Note |
+|---|---|---|---|
+| Excavator | `sp_ft` | 93 % | 21 terrains, 3 suites; truck loading by the planner |
+| Dozer | `dz_v3_dag2` | 85 % | 10 terrains, 6 suites (3 terrain suites + one per task); above the teacher on `cut_carry`, weak on `spread_fill` |
+| Roller | `rl_v3_bc` | 54 % | 10 terrains, 5 suites; DAgger rounds ranked below plain BC |
 
 ---
 
@@ -280,80 +343,6 @@ The pipeline stages, the model, the deployment runtime and the web UI need no ch
 
 ---
 
-## Experiments
-
-All numbers are closed-loop results inside this simulator on terrains not used for
-training. They compare learning strategies against the rule-based teacher under the same
-deployment stack (input clipping, hybrid loading, stall recovery). They are not comparable
-to results measured on real machines.
-
-**Protocol.** 21 unseen terrains in three suites, 240 s per run:
-
-- Standard plan, ground deformation ±15% (terrains 201–208)
-- Diversified scenarios, ±15% (301–308): random lift thickness 0.10–0.25 m, cut depth, soil and mid-job starts
-- Diversified + strong deformation, ±30% (401–405)
-
-The metric is plan-surface residual reduction. "% of teacher" is relative to the teacher's
-reduction in the same suite.
-
-![Learning strategies](runs/models/strategies.png)
-
-| Rank | Model | Strategy | Standard | Diversified | Strong ±30% | Mean % of teacher |
-|---|---|---|---|---|---|---|
-| ref | teacher | Rule-based operator with ground truth | 28.9% | 25.3% | 36.3% | 100% |
-| 1 | **sp_ft** | DAgger model fine-tuned on diversified data (default) | 33.5% | 27.0% | 19.9% | **93%** |
-| 2 | sp_ft_aug | + mirror and input-noise augmentation | 25.4% | 23.0% | 19.7% | 78% |
-| 3 | exp_b2 | Surface-token masking | 22.3% | 24.3% | 20.9% | 77% |
-| 4 | sp_dag1 | DAgger + input clipping | 31.6% | 15.3% | 17.8% | 73% |
-| 5 | sp_dag1 (no clip) | DAgger before the root-cause fix | 22.2% | 16.0% | 18.0% | 63% |
-| 6 | sp_v3 | BC + loading-phase oversampling | 19.1% | 15.4% | 21.9% | 62% |
-| 7 | exp_b0 | Surface std floor + clipping | 23.8% | 17.7% | 10.3% | 60% |
-| 8 | sp_div_aug | Diversified + augmentation, from scratch | 12.4% | 9.2% | 25.9% | 50% |
-| 9 | sp_t2 | Terrain-varied data + DAgger, from scratch | 10.0% | 10.4% | 16.3% | 40% |
-| 10 | sp_div | Diversified, from scratch | 7.9% | 11.1% | 13.9% | 36% |
-| 11 | sp_v2 | Behavior cloning only | 8.3% | 10.0% | 6.7% | 29% |
-| 12 | exp_b1 | 25-step action chunking | 6.7% | 2.5% | 1.8% | 13% |
-
-Only `sp_ft` and `sp_dag1` are included in the repository. The other rows are kept for
-reference. The comparison can be rerun with `tools/vs_models.py` and `tools/strat_chart.py`.
-
-### Dozer and roller: learning strategies
-
-Same protocol as the excavator table: three suites of unseen terrains (std: standard plan
-±15 %, div: random task / material / depth ±15 %, hard: random ±30 %), 150 s per run, mean
-plan-residual reduction relative to the teacher's. Teacher data: 10 episodes × 150 s with a
-material preset (sand … gravel) and a use case drawn per episode; `*_bc` behavior cloning,
-`*_dag1` one DAgger round fine-tuned from it, `*_dag2` a second round. FEE resistance,
-Proctor compaction and the pattern blocks were active for all rows. Rerun with
-`tools/strategies_table.py`; the tables are in `runs/<kind>/models/strategies.md`.
-
-| Machine | Model | std | div | hard | Mean % of teacher | Fuel l/m³ (std) |
-|---|---|---|---|---|---|---|
-| Dozer | teacher | 17.6 % | 13.9 % | 17.6 % | 100 % | 0.066 |
-| Dozer | **dz_v2_dag1** (shipped) | 18.7 % | 13.7 % | 12.2 % | **91 %** | 0.069 |
-| Dozer | dz_v2_bc | 16.3 % | 14.3 % | 10.4 % | 85 % | 0.086 |
-| Dozer | dz_v2_dag2 | 18.4 % | 8.8 % | 9.5 % | 74 % | 0.062 |
-| Roller | teacher | 22.8 % | 16.9 % | 15.3 % | 100 % | 0.039 |
-| Roller | **rl_v2_dag2** (shipped) | 7.0 % | 5.8 % | 5.8 % | **34 %** | 0.119 |
-| Roller | rl_v2_bc | 3.3 % | 4.8 % | 3.2 % | 21 % | 0.242 |
-| Roller | rl_v2_dag1 | 2.3 % | 2.1 % | 3.0 % | 14 % | 0.412 |
-
-Per use case on terrain 201 (`tools/uc_report.py`, 150 s, residual reduction, teacher /
-`dz_v2_dag1` / `dz_v2_dag2`): cut_carry 18 / 19 / 24 %, backfill 18 / 4 / 16 %, spread_fill
-16 / 3 / 6 %. The strategy ranking is dominated by the cut suite, where `dag1` is best; the
-second DAgger round is what makes the fill tasks work, at a cost on the cut suites, so the
-two models are complementary and the shipped default follows the declared protocol. The
-roller policy reaches a third of the teacher in both modes. Fuel per m³ separates the models
-more than residual reduction does: the roller BC model burns six times the teacher's fuel
-per unit of compaction for a third of the progress.
-
-What the first generation taught: the dozer's return leg and the roller's lane change had to
-be solved in the teacher (lane-done share, pass cap, lane-change geometry) before any policy
-could learn them; with those in place one DAgger round took the dozer from 35 % to 91 % of the
-teacher, the same jump the excavator showed.
-
----
-
 ## Insights
 
 1. **Measure closed-loop, not offline.** `sp_ft` has the lowest validation R² (0.35) of all
@@ -399,6 +388,8 @@ teacher, the same jump the excavator showed.
 - The dozer and roller ship with first-generation models only (see the table above); the
   learning-strategy comparison was run for the excavator.
 
+---
+
 ## Roadmap
 
 - Extend data collection to ±30% deformation and fine-tune again.
@@ -409,13 +400,18 @@ teacher, the same jump the excavator showed.
 - Dozer and roller: scenario-diverse fine-tuning and the strategy comparison, a shared site where
   the three machines work the same strip in sequence (cut, spread, compact).
 
+---
+
 ## Version history
 
 | Version | Date | Changes |
 |---|---|---|
+| 0.3.1 | 2026-11-08 | Planner legs of the deployment stack: dozer stockpile loading (`deploy.hybrid_load`) and return from a reverse overshoot past the lane start, roller pass-stage amplitude (`deploy.hybrid_amplitude`) with `stage_amp` as an observation, `hybrid_edge_margin_m`; dozer geofence covers the manoeuvring area behind the start; strategy tables with one suite per use case and a chart; `docs/performance.md` with per-use-case results; third-generation models `dz_v3_dag2` (85 % of teacher) and `rl_v3_bc` (54 %), both passing every validation gate; installation check scripts; README contents |
 | 0.3.0 | 2026-11-08 | Soil materials (`materials/*.json`) with FEE tool resistance and Proctor compaction; fuel, energy and time counters with per-m³ metrics, completion criteria and training-label costs; use-case `pattern` blocks (lane order, downhill, blade fill, roller pass stages); `TerrainBackend` protocol and `simulation.terrain.backend`; blade-load mound and follow camera; functional test suite, per-use-case reports and strategy tables for every machine; second-generation dozer/roller models (`dz_v2_dag1` 91 % of teacher, `rl_v2_dag2` 34 %) |
 | 0.2.0 | 2026-11-08 | Multi-machine architecture: machine kits and `machines/<kind>.json`, dozer (cut_carry, spread_fill, backfill) and roller (static, vibratory) with their own simulators, teachers, plans and sensor rigs; use cases declared in config (objective, completion, gates); runtime machine selector, follow camera and per-kind 3D models in the web UI; terrain relief octaves and DEM source; functional test suite (`tools/test_all.py`), per-use-case reports (`tools/uc_report.py`), recording for any machine (`tools/record.py`); first dozer/roller models (`dz_dag1`, `rl_dag1`) |
 | 0.1.0 | 2026-10-21 | Excavator closed-loop simulator: sensors, SLAM residual objective, NumPy transformer policy, DAgger, validation gates, deployment with rollback, hybrid loading planner, web control view, learning-strategy comparison (`sp_ft` 93 % of teacher) |
+
+---
 
 ## License
 

@@ -477,13 +477,16 @@
   },
   "deploy": {
     "target": "edge://DZR-20T-001/models",
-    "default_model": "dz_v2_dag1",
-    "_default_model": "Initial model when none is active: dz_v2_dag1, rank 1 in runs/dozer/models/strategies.json (BC + one DAgger round, FEE resistance, random materials and tasks)",
+    "default_model": "dz_v3_dag2",
+    "_default_model": "Initial model when none is active: dz_v3_dag2, rank 1 in runs/dozer/models/strategies.json (BC + two DAgger rounds, planner return/stockpile legs, random materials and tasks)",
     "hybrid_return": true,
-    "_comment_hybrid": "The planner drives the reverse-and-align leg (known geometry, no resistance); the learned policy pushes, spreads and dumps.",
+    "_comment_hybrid": "The planner drives the reverse-and-align leg and, for fill tasks, the stockpile loading leg (survey grade, known zone); the learned policy pushes, carries, spreads and dumps. hybrid_edge_margin_m: the planner takes over this far outside the strip edge.",
     "stall_recovery": true,
     "stall_window_s": 25.0,
-    "stall_min_progress_m3": 0.05
+    "stall_min_progress_m3": 0.05,
+    "hybrid_load": true,
+    "hybrid_load_full_ratio": 0.7,
+    "hybrid_edge_margin_m": 1.0
   },
   "validate": {
     "rollout_episodes": 3,
@@ -496,33 +499,33 @@
       "bc": {
         "label": "행동복제",
         "label_en": "BC",
-        "dataset": "dz_v2_bc",
+        "dataset": "dz_v3_bc",
         "desc": "교사 시연 모방 (DAgger 없음)",
         "desc_en": "Imitate teacher demos (no DAgger)",
-        "ref_model": "dz_v2_bc",
+        "ref_model": "dz_v3_bc",
         "set": {}
       },
       "dagger": {
         "label": "행동복제 + DAgger",
         "label_en": "BC + DAgger",
-        "dataset": "dz_v2_dag1",
+        "dataset": "dz_v3_dag1",
         "desc": "학생 주행 상태를 교사가 재라벨한 데이터 추가",
         "desc_en": "Adds teacher relabels of states the student visits",
-        "ref_model": "dz_v2_dag1",
+        "ref_model": "dz_v3_dag1",
         "set": {
-          "train.init_from": "dz_v2_bc",
+          "train.init_from": "dz_v3_bc",
           "train.lr": 0.0005
         }
       },
       "div_finetune": {
         "label": "DAgger 2라운드 미세조정",
         "label_en": "BC + 2 DAgger rounds, fine-tuned",
-        "dataset": "dz_v2_dag2",
+        "dataset": "dz_v3_dag2",
         "desc": "DAgger 1라운드 모델에서 2라운드 재라벨 데이터로 미세조정 (재료·과업 무작위)",
         "desc_en": "Fine-tune the round-1 model on round-2 relabels (random material and task)",
-        "ref_model": "dz_v2_dag2",
+        "ref_model": "dz_v3_dag2",
         "set": {
-          "train.init_from": "dz_v2_dag1",
+          "train.init_from": "dz_v3_dag1",
           "train.lr": 0.0005
         }
       }
