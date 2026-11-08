@@ -130,6 +130,8 @@ config 3 / teacher 6 UC / terrain 2 (relief, DEM npz·asc) / pipeline 3 기종(�
 
 ### 3-7. 영상·클로즈업
 
+v3 모델 자율주행 영상(웹 화면, 4×): `docs/videos/{dozer_cut_carry,dozer_backfill,roller_vibratory}.{mp4,gif}` — README Highlights 아래 "Autonomous runs"에 삽입.
+
 `tools/record.py`에 `REC_MACHINE`/`REC_TASK`와 `teacher` 모드 추가. `runs/videos/`에 도저 cut_carry(교사·자율 dz_dag1), 도저 backfill(교사), 롤러 진동(교사·자율 rl_dag1) 5편(webm + mp4, 메타데이터 제거). 3D 뷰에 **follow** 토글(이동 장비를 카메라가 따라감) 추가. 롤러 드럼이 수직으로 그려지던 뷰어 버그 수정(실린더 축 = 차량 횡축이라 추가 회전 불필요), 블레이드를 강철색으로 분리. 클로즈업 `docs/images/dozer_6_blade_down.png`(절삭 중 −0.26 m, 적재 1.31 m³), `dozer_7_blade_up_reverse.png`(후진 중 +0.12 m), `roller_6_drum.png`.
 
 ## 4. 구현 중 잡은 문제

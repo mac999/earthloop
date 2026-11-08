@@ -44,6 +44,19 @@ model for that machine, the numbers come from `docs/performance.md`.
 | ![](docs/images/dozer_3_spread_fill_teacher.png) | ![](docs/images/roller_5_autorun.png) | ![](docs/images/roller_3_static_teacher.png) |
 | Stockpile cut from the toe and spread in layers up to the fill grade; the open weak point of the dozer models (2–6 % vs 15.5 %) | Staged passes (static → high → low amplitude → static) on a CMV map; vibration off where the target is reached. `rl_v3_bc`: 54 % of the teacher | Drum weight only, saturating at the specification; more passes, no over-compaction |
 
+### Autonomous runs
+
+The shipped dozer and roller models driving in the web control screen (3D view with HUD,
+playback 4×, residual map under the machine). Full-screen recordings with the telemetry,
+pipeline and inspector panels are in [`docs/videos/`](docs/videos/) as mp4.
+
+| Dozer · cut_carry (`dz_v3_dag2`) | Dozer · backfill (`dz_v3_dag2`) | Roller · compact_vibratory (`rl_v3_bc`) |
+|---|---|---|
+| ![](docs/videos/dozer_cut_carry.gif) | ![](docs/videos/dozer_backfill.gif) | ![](docs/videos/roller_vibratory.gif) |
+| [mp4](docs/videos/dozer_cut_carry.mp4) | [mp4](docs/videos/dozer_backfill.mp4) | [mp4](docs/videos/roller_vibratory.mp4) |
+
+Recorded with `tools/record.py` (`REC_MACHINE`, `REC_TASK`, model name, seconds, speed).
+
 ![UI stages](docs/images/ui_stages.png)
 
 ## Contents
@@ -406,7 +419,7 @@ The pipeline stages, the model, the deployment runtime and the web UI need no ch
 
 | Version | Date | Changes |
 |---|---|---|
-| 0.3.1 | 2026-11-08 | Planner legs of the deployment stack: dozer stockpile loading (`deploy.hybrid_load`) and return from a reverse overshoot past the lane start, roller pass-stage amplitude (`deploy.hybrid_amplitude`) with `stage_amp` as an observation, `hybrid_edge_margin_m`; dozer geofence covers the manoeuvring area behind the start; strategy tables with one suite per use case and a chart; `docs/performance.md` with per-use-case results; third-generation models `dz_v3_dag2` (85 % of teacher) and `rl_v3_bc` (54 %), both passing every validation gate; installation check scripts; README contents |
+| 0.3.1 | 2026-11-08 | Planner legs of the deployment stack: dozer stockpile loading (`deploy.hybrid_load`) and return from a reverse overshoot past the lane start, roller pass-stage amplitude (`deploy.hybrid_amplitude`) with `stage_amp` as an observation, `hybrid_edge_margin_m`; dozer geofence covers the manoeuvring area behind the start; strategy tables with one suite per use case and a chart; `docs/performance.md` with per-use-case results; third-generation models `dz_v3_dag2` (85 % of teacher) and `rl_v3_bc` (54 %), both passing every validation gate; installation check scripts; README contents and autonomous-run videos (`docs/videos/`) |
 | 0.3.0 | 2026-11-08 | Soil materials (`materials/*.json`) with FEE tool resistance and Proctor compaction; fuel, energy and time counters with per-m³ metrics, completion criteria and training-label costs; use-case `pattern` blocks (lane order, downhill, blade fill, roller pass stages); `TerrainBackend` protocol and `simulation.terrain.backend`; blade-load mound and follow camera; functional test suite, per-use-case reports and strategy tables for every machine; second-generation dozer/roller models (`dz_v2_dag1` 91 % of teacher, `rl_v2_dag2` 34 %) |
 | 0.2.0 | 2026-11-08 | Multi-machine architecture: machine kits and `machines/<kind>.json`, dozer (cut_carry, spread_fill, backfill) and roller (static, vibratory) with their own simulators, teachers, plans and sensor rigs; use cases declared in config (objective, completion, gates); runtime machine selector, follow camera and per-kind 3D models in the web UI; terrain relief octaves and DEM source; functional test suite (`tools/test_all.py`), per-use-case reports (`tools/uc_report.py`), recording for any machine (`tools/record.py`); first dozer/roller models (`dz_dag1`, `rl_dag1`) |
 | 0.1.0 | 2026-10-21 | Excavator closed-loop simulator: sensors, SLAM residual objective, NumPy transformer policy, DAgger, validation gates, deployment with rollback, hybrid loading planner, web control view, learning-strategy comparison (`sp_ft` 93 % of teacher) |
