@@ -52,8 +52,8 @@ pipeline and inspector panels are in [`docs/videos/`](docs/videos/) as mp4.
 
 | Dozer · cut_carry (`dz_v3_dag2`) | Excavator · cut_load | Roller · compact_vibratory (`rl_v3_bc`) |
 |---|---|---|
-| ![](docs/videos/dozer_cut_carry.gif) | [![](docs/images/5_autorun_dig.png)](docs/videos/exc_earthloop.mp4) | ![](docs/videos/roller_vibratory.gif) |
-| [mp4](docs/videos/dozer_cut_carry.mp4) | [mp4](docs/videos/exc_earthloop.mp4) (click the image to play) | [mp4](docs/videos/roller_vibratory.mp4) |
+| ![](docs/videos/dozer_cut_carry.gif) | ![](docs/videos/exc_earthloop.gif) | ![](docs/videos/roller_vibratory.gif) |
+| [mp4](docs/videos/dozer_cut_carry.mp4) | [mp4](docs/videos/exc_earthloop.mp4) | [mp4](docs/videos/roller_vibratory.mp4) |
 
 Recorded with `tools/record.py` (`REC_MACHINE`, `REC_TASK`, model name, seconds, speed).
 
