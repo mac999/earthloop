@@ -501,6 +501,12 @@ class Engine:
             self._mirror_logs()
             return r
 
+        if stage == "strategy_dataset":
+            from .pipeline import strategy as strat
+            r = strat.build_dataset(cfg, store, p.get("strategy"), progress=self._set_progress)
+            self._mirror_logs()
+            return r
+
         if stage == "dataset":
             r = dataset.build(cfg, store)
             self._mirror_logs()

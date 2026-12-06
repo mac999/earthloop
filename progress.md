@@ -1,7 +1,24 @@
 # EarthLoop 다기종 확장 진행상황
 
-**최종 갱신**: 2026-11-08 (v0.3.1)
+**최종 갱신**: 2026-12-06 (v0.3.1, 코드 변경 없음 · 점검 결과 §0 추가)
 **상태**: 1~4단계 + 가성비 작업 1~9 + 0.3.1(플래너 구간 확장, 안전 위반 0, 3세대 모델, `docs/performance.md`) 완료 — 장비 추상화, 도저(3 use case), 롤러(2 use case) 모두 CLI 파이프라인(수집→압축→전송→데이터셋→학습→검증→배포→자율주행)과 웹 UI에서 동작. 굴착기 동작은 리팩터링 전과 수치까지 동일. 기본 모델 `dz_v3_dag2`(교사 대비 85 %), `rl_v3_bc`(54 %), 검증 게이트 전부 PASS. use case별 목적함수·완료조건·게이트·패턴은 전부 `machines/<kind>.json`에 선언. 10번(공유 현장 협업)과 아이작심 애드인은 보류.
+
+---
+
+## 0. 저장소·환경 점검 (2026-12-06)
+
+- 동기화: 로컬 main이 origin/main보다 3커밋 뒤처져 있어 fast-forward pull 완료. 현재 HEAD `9781ab9`(2026-11-08), 로컬 전용 커밋 없음.
+- 프로젝트 개요: 하드웨어 없이 센서·장비·토양·트럭을 모사해 수집→압축→전송→데이터셋→학습→검증→배포→자율주행 폐루프를 돌리는 토공 장비 시뮬레이터. 의존성은 numpy·flask·matplotlib뿐(NumPy 트랜스포머 자체 구현). 굴착기(cut_load) 위에 도저 3 UC, 롤러 2 UC를 키트 구조로 확장한 상태.
+- 굴착기 기준선(v0.2, 변경 없음): 기본 모델 `sp_ft` 교사 대비 93 %(미학습 지형 21개, 3 suite). 상차는 하이브리드 플래너 88 %(정책 단독 22 %). 추론 p99 약 1.5 ms(예산 10 ms).
+- 기능 테스트 `PYTHONPATH=. python tools/test_all.py` (Windows 11, 시스템 Python): **12/15 PASS, 3 FAIL**.
+  - PASS: config 3, teacher 6 UC, terrain 2, web api 1.
+  - FAIL: pipeline dozer / excavator / roller 3건 모두 validate 단계에서 `OSError: [WinError 123]`.
+  - 원인: `earthloop/pipeline/validate.py:130`이 `path.split("/")[-1]`로 모델 이름을 뽑는데, Windows 경로는 `\` 구분이라 전체 경로가 이름이 되어 `models/C:\...validate.json`을 만들려다 실패. `os.path.basename`으로 바꾸면 해결될 것으로 보임(미수정). 11-08의 15/15 PASS는 Linux/macOS 경로 기준.
+- 로컬 작업공간: `.venv` 없음(시스템 Python에 의존성 설치되어 있음). `runs/`는 git 미추적이며 10-21 굴착기 실행 산출물 + `runs/dozer`, `runs/roller` 존재.
+- 이전 로컬 요약본은 `progress_local_1021.md`(미추적, 굴착기 단일 기종 시점)로 남겨 둠.
+- 학습 전략 데이터셋: 새로 clone한 상태에서는 전략이 지정한 데이터셋(ds_div 등)이 없어 웹 학습이 `Dataset not found`로 실패함(`runs/`는 git 제외). 각 전략 프리셋에 `data` 레시피(에피소드·시간·수집 설정·DAgger 모델·데이터셋 설정)를 추가하고, `strategy.build_dataset()`으로 생성. 학습 탭 **Dataset** 버튼은 이제 선택한 전략의 데이터셋을 만든다(이미 있으면 유지, 진행 막대 표시). 일괄 생성은 `PYTHONPATH=. python tools/make_datasets.py [--machine KIND] [--only NAME]`. README 설치 절차에 "Datasets for the learning strategies" 절 추가.
+  - 굴착기 5종 생성 실측: 약 18분(데이터셋당 3~5분), 결과 합계 15 MB(개당 2.5~4.4 MB), 생성 중 임시 데이터 최대 약 145 MB(완료 후 삭제).
+  - 원래 수집 설정은 기록이 없어 전략 설명을 근거로 재구성함. README 표 수치와 똑같이 재현되지는 않음. 도저·롤러 DAgger 레시피는 동봉 모델(dz_v3_dag2, rl_v3_bc)로 운전.
 
 ---
 
@@ -220,4 +237,5 @@ v3 모델 자율주행 영상(웹 화면, 4×): `docs/videos/{dozer_cut_carry,do
 - 롤러 IC 맵 vs 진실 오차 ~0.1(CMV 잡음) — 맵 평활 또는 패스 수 가중.
 - 세 기종이 같은 스트립을 순서대로(절토→살포→다짐) 작업하는 공유 현장 시나리오.
 - Windows 배치는 `3_run.bat dozer` 형태로 기종 인자 지원 추가했으나 cmd.exe에서 미실행.
+- Windows에서 validate 모델 이름 추출 버그(§0) 수정 후 test_all 15/15 재확인.
 - 커밋은 사용자 요청 시.

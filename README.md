@@ -183,7 +183,36 @@ scripts/check.sh                       # functional tests + a short run per mach
 
 The repository ships the default model (`sp_ft`) and its base model (`sp_dag1`), so the
 autonomous mode works right after installation. Raw telemetry and datasets are not stored
-in git. Generate them with the pipeline commands below.
+in git (`runs/` is ignored except for the shipped models).
+
+### Datasets for the learning strategies
+
+Each learning strategy in the Training tab trains on a fixed dataset (`ds_div`, `ds_terr`,
+`ds_terr_dag`, `ds_k1`, `ds_k25` for the excavator, `dz_v3_*` and `rl_v3_*` for the dozer and
+roller). A fresh clone has none of them, so **Start training** fails with
+`Dataset not found: ds_div` until the dataset exists. Build it before training, in one of
+three ways:
+
+| Way | How | Notes |
+|---|---|---|
+| Web UI | Training tab: select the strategy, press **Dataset**, wait for it to finish, then **Start training** | Builds only the selected strategy's dataset. An existing dataset is kept |
+| Command line | `PYTHONPATH=. python tools/make_datasets.py [--machine KIND] [--only ds_div]` | Builds every dataset the machine's strategies name |
+| Restore | `scripts\windows\2_get_data.bat <path to EarthLoop_data.zip>` | The original data from the development machine (about 140 MB zip) |
+
+The build recipe for each strategy is the `data` block of its preset in
+`machines/<kind>.json` (episodes, seconds, acquisition overrides such as scenario
+randomization, DAgger rounds and the model that drives them, dataset overrides). Data is
+collected in `runs/_build/<dataset>/`, which is removed once the dataset is written.
+The original collection settings were not recorded, so rebuilt datasets will not reproduce
+the tables below exactly.
+
+Measured for all five excavator datasets (CPU only):
+
+| Item | Value |
+|---|---|
+| Build time | about 18 min for all five, 3 to 5 min per dataset |
+| Datasets in `runs/datasets/` | 15 MB in total, 2.5 to 4.4 MB each |
+| Temporary data during a build | up to about 145 MB, deleted afterwards |
 
 ---
 
@@ -197,7 +226,7 @@ The top tabs follow the pipeline. **KO / EN** switches the UI language.
 |---|---|---|
 | 1 | Monitor | Press **Play**. The rule-based teacher digs and loads the truck while sensors and joystick labels are recorded. Buttons 1–3 on the left acquire, compress and transfer data |
 | 2 | Earthwork Plan | Set sector, radii, depth and lift thickness, then **Apply plan** |
-| 3 | Training | Pick a learning strategy (ranked by % of teacher), press **Dataset**, then **Start training**. Loss and validation curves update live |
+| 3 | Training | Pick a learning strategy (ranked by % of teacher). On a fresh install press **Dataset** first to build that strategy's dataset (a few minutes, see [Datasets for the learning strategies](#datasets-for-the-learning-strategies)), then **Start training**. Loss and validation curves update live |
 | 4 | Model Deploy | **validate**, then **Send to field**. **Rollback** restores the previous model |
 | 5 | Field Autorun | Press **Autonomous (model)**. The policy cuts to the plan surface and loads the truck |
 

@@ -391,12 +391,12 @@ function ovTrain(st) {
       ${sets.map(([k, v]) => `<div class="kv"><span>${esc(k)}</span><b>${esc(String(v))}</b></div>`).join('')}
       <div class="kv"><span>${t('train.vs_teacher')}</span><b>${pct(item.score.std)} / ${pct(item.score.div)} / ${pct(item.score.hard)}</b></div>
     </div>` : ''}
-    ${j && j.stage === 'train' ? `<div class="ctl-row"><span>${t('train.progress')}${j.strategy ? '' : ''}</span>
+    ${j && (j.stage === 'train' || j.stage === 'strategy_dataset') ? `<div class="ctl-row"><span>${j.stage === 'train' ? t('train.progress') : t('train.dataset')}${j.strategy ? '' : ''}</span>
       <span><div class="meter"><i style="width:${((j.progress || 0) * 100).toFixed(0)}%"></i></div></span>
       <span class="val">${j.running ? Math.round((j.progress || 0) * 100) + '%' : (j.error ? 'err' : 'ok')}</span></div>
       ${lossSpark(j.history)}` : ''}
     <div class="ctl-actions">
-      <button class="btn tiny" data-job="dataset">${t('train.dataset')}</button>
+      <button class="btn tiny" data-job="strategy_dataset">${t('train.dataset')}</button>
       <button class="btn tiny primary" data-job="train">${t('train.start')}</button>
     </div>`;
 }
@@ -548,6 +548,7 @@ function bindPanels() {
 async function startJob(stage) {
   const params = {};
   if (stage === 'acquire' || stage === 'pipeline') { params.episodes = 2; params.seconds = 60; }
+  if (stage === 'strategy_dataset' && S.strategies?.current) params.strategy = S.strategies.current;
   if (stage === 'train' || stage === 'pipeline') {
     params.epochs = 12;
     if (S.strategies?.current) params.strategy = S.strategies.current;
